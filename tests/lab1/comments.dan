@@ -1,0 +1,4 @@
+// full line comment
+print // trailing comment
+/ / not a comment
+// comment at EOF with no trailing newline

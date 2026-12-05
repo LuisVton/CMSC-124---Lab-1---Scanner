@@ -1,0 +1,5 @@
+{
+  "ext": ".dan",
+  "flag": "--tokenize",
+  "mode": "sidecar"
+}

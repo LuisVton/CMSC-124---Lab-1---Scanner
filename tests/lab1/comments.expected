@@ -1,0 +1,7 @@
+Token(type=PRINT, lexeme=print, literal=null, line=2)
+Token(type=SLASH, lexeme=/, literal=null, line=3)
+Token(type=SLASH, lexeme=/, literal=null, line=3)
+Token(type=IDENTIFIER, lexeme=not, literal=null, line=3)
+Token(type=IDENTIFIER, lexeme=a, literal=null, line=3)
+Token(type=IDENTIFIER, lexeme=comment, literal=null, line=3)
+Token(type=EOF, lexeme=, literal=null, line=4)

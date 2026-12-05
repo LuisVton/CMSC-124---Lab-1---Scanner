@@ -1,0 +1,7 @@
+var greeting = "hello"
+print greeting
+variable = 42
+iffy = 7
+if true and false or nil
+while
+else

@@ -1,0 +1,6 @@
+Token(type=STRING, lexeme="tab\there", literal=tab	here, line=1)
+Token(type=STRING, lexeme="quote\"here", literal=quote"here, line=2)
+Token(type=STRING, lexeme="backslash\\here", literal=backslash\here, line=3)
+Token(type=STRING, lexeme="newline\nhere", literal=newline
+here, line=4)
+Token(type=EOF, lexeme=, literal=null, line=5)

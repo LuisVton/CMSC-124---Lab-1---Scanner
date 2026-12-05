@@ -1,0 +1,6 @@
+Token(type=STRING, lexeme="", literal=, line=1)
+Token(type=STRING, lexeme="hello", literal=hello, line=2)
+Token(type=STRING, lexeme="multi
+line", literal=multi
+line, line=3)
+Token(type=EOF, lexeme=, literal=null, line=5)
