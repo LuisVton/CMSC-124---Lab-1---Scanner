@@ -1,0 +1,4 @@
+(and true false)
+(or (== 1.0 2.0) (== 3.0 4.0))
+(or (and true false) true)
+(or true (and false false))
