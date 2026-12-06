@@ -69,17 +69,18 @@ name.
 | Operator | Category | Operands | Associativity | Precedence |
 |---|---|---|---|---|
 | `(` `)` | grouping | — | none | highest |
-| `-` | arithmetic | unary | right | 3 |
-| `*` `/` | arithmetic | binary | left | 3 |
-| `+` `-` | arithmetic | binary | left | 2 |
-| `>` `>=` `<` `<=` | comparison | binary | left | 2 |
-| `==` `!=` | comparison | binary | left | 1 |
-| `and` | logical | binary | left | 1 |
-| `or` | logical | binary | left | 0 (loosest) |
-| `=` | assignment | binary | right | 0 |
+| `!` `-` | unary | unary | right | 7 |
+| `*` `/` | arithmetic | binary | left | 6 |
+| `+` `-` | arithmetic | binary | left | 5 |
+| `>` `>=` `<` `<=` | comparison | binary | left | 4 |
+| `==` `!=` | equality | binary | left | 3 |
+| `and` | logical | binary | left | 2 |
+| `or` | logical | binary | left | 1 (loosest) |
+| `=` | assignment | binary | right | — |
 
-The first three columns are binding as of Lab 1. Precedence and associativity
-become binding in Lab 2, when the grammar has to encode them.
+Precedence and associativity are binding as of Lab 2, encoded in the grammar
+below; this table is a summary of it. 1 is the loosest binding. `=` needs
+statements and arrives in Lab 4, so no grammar rule mentions it yet.
 
 ### Literals
 
@@ -113,9 +114,12 @@ is `3` `.` `toString`, and `123.` and `.5` scan as a number plus a `.` token.
 ## Whitespace and termination
 
 - Whitespace significant: no — spaces, tabs, and carriage returns are
-  discarded; newlines are discarded but counted for line numbers.
+  discarded; newlines are discarded but counted for line numbers, and the
+  parser uses those numbers to split a file into expressions.
 - Statement terminator: `;` (the scanner carries the token; the parser
-  enforces it in Lab 2)
+  enforces it when statements arrive in Lab 4). Lab 2 has no statements — a
+  file is a sequence of expressions, one per line, as described under
+  Grammar.
 - Block delimiters: `{` `}`
 - Grouping delimiters: `(` `)`
 
@@ -134,11 +138,73 @@ deterministic: the same input always prints the same bytes. Frozen as of Lab
 
 ## Grammar
 
-Due in Lab 2.
+This context-free grammar is the authoritative syntax of Dan as of Lab 2.
+Terminals are the tokens the Lab 1 scanner emits, written in quotes; `*`
+means zero or more repetitions and `|` means choice. Precedence is encoded
+by stratification: each level delegates to the level below it, so a
+looser-binding rule only ever receives finished tighter-binding subtrees.
+There is no precedence check anywhere in the code — correctness falls out of
+the call order.
+
+```
+expression  → or
+or          → and ( "or" and )*
+and         → equality ( "and" equality )*
+equality    → comparison ( ( "!=" | "==" ) comparison )*
+comparison  → term ( ( ">" | ">=" | "<" | "<=" ) term )*
+term        → factor ( ( "-" | "+" ) factor )*
+factor      → unary ( ( "/" | "*" ) unary )*
+unary       → ( "!" | "-" ) unary | primary
+primary     → NUMBER | STRING | "true" | "false" | "nil" | "(" expression ")"
+```
+
+From loosest to tightest: `or`, `and`, equality, comparison, term, factor,
+unary, primary. Every binary operator is left-associative — the `*` loops
+fold the tree down the left side, so `1 - 2 - 3` means `(1 - 2) - 3`. Unary
+operators are right-associative through recursion, so `--10` and `!!true`
+parse.
+
+A file is a sequence of expressions, one per line. The newline is not a
+token; an expression starts at the first token on a line, and any token left
+on that line after the expression ends is a syntax error. An expression may
+span physical lines when the syntax demands it — inside a parenthesized
+group or a multiline string. A binary operator must begin on the same line
+as its left operand, so a new line always starts a new expression.
+
+Not yet in the grammar: `=` assignment, identifiers, and the statement
+keywords (`var`, `print`, `if`, `else`, `while`). They arrive with
+statements in Lab 4; until then, a line beginning with one is a syntax
+error.
 
 ## Parse output format
 
-Due in Lab 2.
+The parser prints one expression tree per line, in prefix parenthesized
+form: every operator sits inside a parenthesis with exactly its own
+operands, so the grouping can be read without knowing Dan's precedence
+rules. That is also why the tests compare against it.
+
+- number: whole Doubles keep a decimal point — `2.0`, `3.14`
+- string: the raw decoded value, without quotes — `"hello"` prints as
+  `hello`; escapes are decoded by the scanner, so an embedded newline
+  appears literally in the output
+- booleans and nil: `true`, `false`, `nil`
+- unary: `(op operand)` — e.g. `(- 1.0)`
+- binary: `(op left right)` — e.g. `(+ 1.0 (* 2.0 3.0))`
+- grouping: `(group inner)` — the parentheses themselves are not kept in
+  the tree
+
+Example:
+
+```
+(+ 2.0 (* 3.0 4.0))
+(* (group (+ 2.0 3.0)) 4.0)
+(- (- 1.0 2.0) 3.0)
+(- (group (+ 4.0 5.0)))
+```
+
+A file with any syntax error prints nothing to stdout: diagnostics go to
+stderr only, and the process exits 65. This format is frozen; changes are
+recorded in the changelog.
 
 ## Semantics
 
@@ -156,17 +222,27 @@ Message format:
 ```
 [line 1] Error: Unterminated string.
 [line 1] Error: Unexpected character '@'.
+[line 2] Error at end: Expect ')' after expression.
+[line 1] Error at '+': Expect expression.
 ```
+
+The first two shapes come from the scanner, the last two from the parser
+(`at end` means end of file; otherwise the offending token's lexeme is
+quoted).
 
 | Failure | Exit code |
 |---|---|
 | lexical error (unterminated string, unexpected character, invalid escape) | 65 |
-| syntax error | 
+| syntax error (unbalanced parentheses, missing operand, unexpected token) | 65 |
 | runtime error | 
 
 A file with lexical errors prints no token stream: diagnostics go to stderr
 only, and the process exits 65 after reporting every error it can find in one
-pass. In the REPL, a bad line reports its errors and the session continues.
+pass. A file with any syntax error behaves the same way — nothing on stdout,
+diagnostics on stderr, exit 65 — but the parser recovers by synchronizing to
+the next line after each error, so one run can report several problems, one
+per bad line. In the REPL, a bad line reports its errors and the session
+continues.
 
 ## Testing conventions
 
@@ -261,6 +337,13 @@ Token(type=EOF, lexeme=, literal=null, line=5)
 - Error messages report the line but not the column.
 - Multiline strings are permitted, so an unclosed quote consumes the rest of
   the file — the error appears at the opening quote's line only.
+- Expressions are separated by lines, and a binary operator must begin on
+  the same line as its left operand: `(1 +\n2)` parses, but `(1\n+ 2)` is a
+  syntax error, and a trailing operator at the end of a line takes its
+  operand from the next line.
+- When the parser hits a syntax error it synchronizes by discarding the
+  rest of that line, so one bad expression cannot hide later lines — but a
+  multi-line expression broken on a later line loses that line's tokens too.
 - `./run <file>` without a flag still runs the Lab 0 placeholder greeting,
   not an interpreter.
 - The scanner accepts escape sequences only inside strings; there is no
@@ -271,3 +354,4 @@ Token(type=EOF, lexeme=, literal=null, line=5)
 | Activity | What changed in the language |
 |---|---|
 | Lab 1 | First draft: ten keywords, C-family operators and punctuation, `//` line comments, Double-only numbers with dot rules, multiline strings with four escapes, frozen token output format, and the `--tokenize`/REPL interface. |
+| Lab 2 | Expression grammar frozen — `or`/`and`/equality/comparison/term/factor/unary/primary, left-associative binary operators, right-associative unary — with one expression per line; prefix parenthesized parse output with `(group ...)`, `2.0`-style numbers, and raw string values; syntax errors exit 65. |
