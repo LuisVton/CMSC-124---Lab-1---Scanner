@@ -14,6 +14,10 @@ class Interpreter {
         is Grouping -> evaluate(expression.expression)
         is Unary -> evaluateUnary(expression)
         is Binary -> evaluateBinary(expression)
+        // Variable and Assign execution is implemented by the environment/runtime workstream.
+        is Variable, is Assign -> throw IllegalStateException(
+            "Variable evaluation is not integrated in this parser-only work branch."
+        )
     }
 
     private fun evaluateUnary(expression: Unary): Any? {
