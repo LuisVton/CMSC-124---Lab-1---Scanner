@@ -1,0 +1,2 @@
+var = 10;
+// expect error: Expect variable name.

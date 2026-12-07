@@ -1,0 +1,7 @@
+{
+    var outer = 1;
+    {
+        var inner = 2;
+        print outer + inner; // expect: 3.0
+    }
+}
