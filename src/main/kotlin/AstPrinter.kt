@@ -32,6 +32,8 @@ class AstPrinter {
                 "group",
                 expression.expression
             )
+            is Variable -> expression.name.lexeme
+            is Assign -> parenthesize("= ${expression.name.lexeme}", expression.value)
         }
     }
 
