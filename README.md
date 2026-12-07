@@ -138,7 +138,7 @@ deterministic: the same input always prints the same bytes. Frozen as of Lab
 
 ## Grammar
 
-This context-free grammar is the authoritative syntax of Dan as of Lab 2.
+This context-free grammar describes the expression syntax introduced in Lab 2.
 Terminals are the tokens the Lab 1 scanner emits, written in quotes; `*`
 means zero or more repetitions and `|` means choice. Precedence is encoded
 by stratification: each level delegates to the level below it, so a
@@ -175,6 +175,41 @@ Not yet in the grammar: `=` assignment, identifiers, and the statement
 keywords (`var`, `print`, `if`, `else`, `while`). They arrive with
 statements in Lab 4; until then, a line beginning with one is a syntax
 error.
+
+## Lab 4 program grammar
+
+Lab 4 adds imperative statements and lexical block scopes. A complete source
+file is a sequence of declarations. Declarations and statements are separated
+by semicolons; physical newlines are whitespace and no longer delimit programs.
+
+```text
+program       → declaration* EOF ;
+declaration   → varDecl | statement ;
+varDecl       → "var" IDENTIFIER ( "=" expression )? ";" ;
+statement     → printStmt | exprStmt | block ;
+printStmt     → "print" expression ";" ;
+exprStmt      → expression ";" ;
+block         → "{" declaration* "}" ;
+expression    → assignment ;
+assignment    → IDENTIFIER "=" assignment | or ;
+```
+
+The existing `or`, `and`, equality, comparison, term, factor, unary, and
+primary precedence rules remain unchanged. Assignment is right-associative
+and its left side must be an identifier. Identifiers are now valid primary
+expressions and read the binding selected by the runtime environment.
+
+A declaration is legal at top level and inside a block. `print` and expression
+statements are legal at either location. Blocks may nest to arbitrary depth.
+A `var` declaration creates a binding in the current scope; assignment updates
+an already-existing binding and never implicitly declares one. The runtime
+uses lexical scope: lookup checks the innermost environment first, then its
+enclosing environment. Nested declarations may shadow outer declarations.
+
+The Lab 4 parser entry point is `parseProgram()`, which returns `List<Stmt>`.
+The legacy `parse()` expression entry point remains for the Lab 2 and Lab 3
+flags. The statement AST consists of `Var`, `Print`, `Expression`, and `Block`;
+expression nodes add `Variable` and `Assign`.
 
 ## Parse output format
 
@@ -310,6 +345,7 @@ continues.
 | tests/lab1 | Scanner | sidecar | `--tokenize` |
 | tests/lab2 | Parser | sidecar | `--parse` |
 | tests/lab3 | Evaluator | inline | `--eval` |
+| tests/lab4 | Statements and state | inline | none (plain program execution) |
 
 The lab1 suite proves, one file at a time: keyword and identifier scanning
 (including `variable` and `iffy`), every single- and multi-character operator
