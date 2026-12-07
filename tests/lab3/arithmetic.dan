@@ -1,0 +1,7 @@
+2 + 3       // expect: 5.0
+10 - 4      // expect: 6.0
+3 * 4       // expect: 12.0
+20 / 5      // expect: 4.0
+2 + 3 * 4   // expect: 14.0
+(2 + 3) * 4 // expect: 20.0
+3 + 4 * 2   // expect: 11.0

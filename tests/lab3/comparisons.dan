@@ -1,0 +1,7 @@
+5 > 4   // expect: true
+5 >= 5  // expect: true
+5 < 5   // expect: false
+5 <= 5  // expect: true
+4 == 4  // expect: true
+4 != 4  // expect: false
+4 == "4" // expect: false

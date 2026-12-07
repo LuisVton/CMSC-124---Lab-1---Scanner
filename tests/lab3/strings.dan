@@ -1,0 +1,2 @@
+"a" + "b"                 // expect: ab
+"hello " + "world"       // expect: hello world
