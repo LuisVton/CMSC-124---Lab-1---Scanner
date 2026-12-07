@@ -46,3 +46,10 @@ data class Binary(
  * the parentheses are not needed to determine precedence.
  */
 data class Grouping(val expression: Expr) : Expr
+
+
+/** Reads the value currently bound to an identifier. */
+data class Variable(val name: Token) : Expr
+
+/** Assigns a value to an existing identifier and evaluates to that value. */
+data class Assign(val name: Token, val value: Expr) : Expr
