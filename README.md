@@ -30,11 +30,11 @@ nothing is implicit.
 
 | Command | What it does |
 |---|---|
-| `./run <file>` | Lab 0 placeholder: prints the greeting. |
+| `./run <file>` | Executes a Dan program. |
 | `./run --tokenize <file>` | Prints the token stream for one source file. |
 | `./run --parse <file>` | Prints the parsed tree. |
 | `./run --eval <file>` | Evaluates each expression and prints its value. |
-| `./run` | Starts the REPL, which evaluates expressions and prints values one line at a time. |
+| `./run` | Starts the REPL, which executes statements line by line, keeps state across lines, and prints the value of a bare expression. |
 
 Exit codes: 0 when a run finishes cleanly, 65 when the scanner or parser
 rejects the input before anything runs, 70 when evaluation starts and then
@@ -171,10 +171,10 @@ span physical lines when the syntax demands it — inside a parenthesized
 group or a multiline string. A binary operator must begin on the same line
 as its left operand, so a new line always starts a new expression.
 
-Not yet in the grammar: `=` assignment, identifiers, and the statement
-keywords (`var`, `print`, `if`, `else`, `while`). They arrive with
-statements in Lab 4; until then, a line beginning with one is a syntax
-error.
+Not in this Lab 2 expression grammar: `=` assignment, identifiers, and the
+statement keywords (`var`, `print`, `if`, `else`, `while`). In the frozen
+`--parse`/`--eval` mode, a line beginning with one is a syntax error. They
+are part of the Lab 4 program grammar above.
 
 ## Lab 4 program grammar
 
@@ -252,8 +252,8 @@ values, and each operator interrogates the runtime type it receives.
 
 ### Printing values
 
-`--eval` and the REPL share one formatter, so a value prints the same way in
-both:
+`print` statements, `--eval`, and the REPL share one formatter, so a value
+prints the same way everywhere:
 
 | Value | Prints as |
 |---|---|
@@ -299,6 +299,81 @@ message prints and the prompt returns. A host-language exception never
 escapes to the top level: every failure a Dan program can cause is caught at
 the CLI boundary and reported in Dan's own format.
 
+## Statements and state
+
+Lab 4 turns Dan from an expression evaluator into a language that executes
+programs. A program is a sequence of declarations, executed in order. A `var`
+declaration evaluates its initializer (or binds `nil` when there is none) and
+creates the binding. A `print` statement evaluates its expression and writes
+the value. An expression statement evaluates its expression and discards the
+value. A block executes its declarations in a fresh scope.
+
+### Environment and scope
+
+The runtime keeps the bindings in scope in a chain of environments, one per
+currently open block, each holding the bindings created directly inside it
+plus a link to the environment that encloses it. That link follows source
+nesting, so Dan's scope rule is **lexical (static)**: where a name is
+resolved depends only on where it appears in the program, never on how
+execution arrived there.
+
+Lookup starts in the innermost environment and walks outward, so a name that
+exists in several environments resolves to the innermost binding — an inner
+declaration *shadows* an outer one without touching it. Assignment walks the
+same chain and updates the binding it finds. Declaration and assignment are
+deliberately asymmetric:
+
+- `var x = …` always creates a binding in the current environment, never
+  anywhere else. Redeclaring a name in the same scope is legal and rebinds
+  it.
+- `x = …` never creates a binding. It updates the innermost existing one,
+  and a name that exists nowhere is a runtime error.
+
+A `var` declaration without an initializer binds `nil`.
+
+### Storage, lifetime, and binding time
+
+| Decision | Dan's rule |
+|---|---|
+| Paradigm | Imperative: programs are sequences of statements that change stored values. |
+| Mutability | Bindings are mutable. `=` updates an existing binding; its value — and its type, since Dan is dynamically typed — can change over the binding's lifetime. |
+| Scope (visibility) | Lexical. A binding becomes visible when its `var` declaration executes and stays visible to the end of the block that contains it. |
+| Storage lifetime | Stack-dynamic. Storage for a block's bindings is allocated when the block is entered and its environment is created, and released when the block exits, so the inner binding disappears even if the outer one is unaffected. Bindings at the top level of a program — or of a REPL session — use static storage and live for the whole run. Dan has no closures yet (Lab 5), so nothing retains a block's storage after it exits. |
+| Binding time | The name-to-storage binding is established at run time, when the declaration executes; the binding then holds any Dan value. |
+
+The host implements the chain with JVM objects, so "released" means the
+environment becomes unreachable and is garbage-collected. That is an
+implementation detail; the language promises the visibility and lifetime
+rules above, not the collection mechanism.
+
+### Undefined variables
+
+Reading or assigning a name that was never declared is a runtime error:
+`[line N] Runtime error: Undefined variable 'x'.` on stderr, exit 70 in file
+mode, and the prompt returns in the REPL. Dan deliberately checks at run time
+(the Lox route) rather than rejecting such programs before execution starts:
+the check is simpler, and it leaves room for recursive functions in Lab 5
+without a separate resolution pass. The static information exists, and a
+future lab may revisit it.
+
+### File mode and the REPL
+
+`./run <file>` parses the whole file as a program and executes it. Only
+`print` statements write to stdout — the file convention for an imperative
+language, unlike `--eval`, which still prints every expression's value and
+is why that flag exists as a separate entry point. The first runtime error
+prints its diagnostic and stops the file with exit 70; output printed before
+the failure is kept. A file with any syntax error runs nothing and exits 65.
+
+`./run` starts the REPL, which reads one line at a time and executes it with
+one interpreter shared across the whole session, so bindings persist from
+line to line. A line consisting of a single expression statement also prints
+its value — a REPL where `2 + 3;` prints nothing is a bad REPL — while
+`var` and block lines execute silently. A runtime error prints on stderr and
+the session continues; leaving a block always restores the environment that
+was active before it, even when an error unwound it, so bindings declared
+after the failure still land in the right scope.
+
 ## Native functions
 
 Due in Lab 5.
@@ -324,7 +399,7 @@ operator whose operands turned out wrong.
 |---|---|
 | lexical error (unterminated string, unexpected character, invalid escape) | 65 |
 | syntax error (unbalanced parentheses, missing operand, unexpected token) | 65 |
-| runtime error (wrong operand types, negating a non-number, division by zero) | 70 |
+| runtime error (wrong operand types, negating a non-number, division by zero, undefined variable) | 70 |
 
 A file with lexical errors prints no token stream: diagnostics go to stderr
 only, and the process exits 65 after reporting every error it can find in one
@@ -362,16 +437,23 @@ of 65. The lab3 suite switches to inline mode, so every `.dan` file carries
 its own `// expect:` annotations: literals, arithmetic, strings,
 comparisons, equality across types, truthiness, short-circuiting `and`/`or`,
 a long mixed expression, one static error (exit 65), and one runtime error
-per file (exit 70).
+per file (exit 70). The lab4 suite also runs inline, this time with no flag
+at all — plain execution is the thing under test. It covers print output,
+binding creation and lookup, shadowing, nesting two deep with assignment
+through the chain, assignment as an expression, redeclaration, uninitialized
+declarations, undefined variables (runtime error, exit 70), assignment to an
+undeclared name, and a runtime error inside nested blocks.
 
 Run locally with:
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/WhiteLicorice/cmsc-124-harness/v1.1/run_tests.py -o run_tests.py
 ./build.sh
+python3 run_tests.py tests/lab0
 python3 run_tests.py tests/lab1
 python3 run_tests.py tests/lab2
 python3 run_tests.py tests/lab3
+python3 run_tests.py tests/lab4
 ```
 
 (`run_tests.py` is git-ignored; CI fetches it the same way.)
@@ -443,15 +525,15 @@ Token(type=EOF, lexeme=, literal=null, line=5)
 - Error messages report the line but not the column.
 - Multiline strings are permitted, so an unclosed quote consumes the rest of
   the file — the error appears at the opening quote's line only.
-- Expressions are separated by lines, and a binary operator must begin on
-  the same line as its left operand: `(1 +\n2)` parses, but `(1\n+ 2)` is a
-  syntax error, and a trailing operator at the end of a line takes its
-  operand from the next line.
-- When the parser hits a syntax error it synchronizes by discarding the
-  rest of that line, so one bad expression cannot hide later lines — but a
+- In the frozen `--parse`/`--eval` expression mode, expressions are
+  separated by lines, and a binary operator must begin on the same line as
+  its left operand: `(1 +\n2)` parses, but `(1\n+ 2)` is a syntax error,
+  and a trailing operator at the end of a line takes its operand from the
+  next line. In that mode the parser synchronizes by discarding the rest of
+  the bad line, so one bad expression cannot hide later lines — but a
   multi-line expression broken on a later line loses that line's tokens too.
-- `./run <file>` without a flag still runs the Lab 0 placeholder greeting,
-  not an interpreter.
+- The REPL reads one line at a time, so a block must open and close on the
+  same line; there is no multi-line input yet.
 - The scanner accepts escape sequences only inside strings; there is no
   character-literal syntax.
 
@@ -462,3 +544,4 @@ Token(type=EOF, lexeme=, literal=null, line=5)
 | Lab 1 | First draft: ten keywords, C-family operators and punctuation, `//` line comments, Double-only numbers with dot rules, multiline strings with four escapes, frozen token output format, and the `--tokenize`/REPL interface. |
 | Lab 2 | Expression grammar frozen — `or`/`and`/equality/comparison/term/factor/unary/primary, left-associative binary operators, right-associative unary — with one expression per line; prefix parenthesized parse output with `(group ...)`, `2.0`-style numbers, and raw string values; syntax errors exit 65. |
 | Lab 3 | Evaluator frozen — `Any?` values (Double/String/Boolean/nil), `5.0`-style numbers, raw strings, `nil` printing; truthiness: only `false` and `nil` are falsey; left-to-right operands with short-circuiting `and`/`or` returning operands; equality false across types; division by zero and wrong-typed operands are runtime errors (`[line N] Runtime error: …`, exit 70); `--eval` flag and an evaluating REPL; inline test mode. |
+| Lab 4 | Statements and state: `var` declarations with optional initializers, `print` statements, expression statements, and `{ }` blocks; semicolons terminate declarations and statements; lexical scope through a chain of environments — inner bindings shadow outer ones, lookup and assignment walk outward, and a name that exists nowhere is a runtime error (`Undefined variable 'x'.`, exit 70); `=` assignment is a right-associative expression that updates an existing binding and never declares one; uninitialized declarations bind `nil`; redeclaring a name in the same scope rebinds it; plain `./run <file>` executes programs (only `print` produces output, first runtime error stops the run), and the REPL keeps state across lines and prints bare expression values; storage is stack-dynamic per block, static at the top level. |
