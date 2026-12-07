@@ -1,0 +1,13 @@
+// Temperature conversions that show lexical scope at work: the inner block
+// shadows the outer binding of the same name, and the outer value survives.
+var celsius = 36.5;
+var fahrenheit = celsius * 9.0 / 5.0 + 32.0;
+print fahrenheit;
+
+{
+    var celsius = 0.0; // freezing point: shadows the outer celsius
+    var fahrenheit = celsius * 9.0 / 5.0 + 32.0;
+    print fahrenheit;
+}
+
+print celsius; // the outer binding is untouched by the block
