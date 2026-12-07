@@ -1,0 +1,2 @@
+x = 5; // assignment never creates a binding
+// expect runtime error: Undefined variable 'x'.

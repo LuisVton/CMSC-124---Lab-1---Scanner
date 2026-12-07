@@ -1,0 +1,12 @@
+// Output printed before a runtime error is kept; the error propagates out of
+// every enclosing block and stops the file with exit 70. That the interpreter
+// unwinds back to the global environment is unit-tested, since no statement
+// after the error can run to observe it here.
+var x = "outer";
+{
+    print x; // expect: outer
+    {
+        var y = 1;
+        y = y / 0; // expect runtime error: Division by zero.
+    }
+}

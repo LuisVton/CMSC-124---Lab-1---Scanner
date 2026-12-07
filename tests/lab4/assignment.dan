@@ -1,0 +1,11 @@
+var counter = 0;
+counter = counter + 1;
+counter = counter * 3;
+print counter; // expect: 3.0
+var greeting = "hi";
+greeting = greeting + "!";
+print greeting; // expect: hi!
+{
+    counter = 99; // walks out and updates the global binding
+}
+print counter; // expect: 99.0

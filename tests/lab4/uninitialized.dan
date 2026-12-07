@@ -1,0 +1,4 @@
+var x;
+print x; // expect: nil
+x = "now a string"; // a binding may change type over its lifetime
+print x; // expect: now a string

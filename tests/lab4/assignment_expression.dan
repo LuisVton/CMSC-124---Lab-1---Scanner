@@ -1,0 +1,9 @@
+var a = 1;
+var b = (a = 2) + 3; // assignment is an expression and produces its value
+print b; // expect: 5.0
+print a; // expect: 2.0
+var c;
+var d;
+c = d = 7; // assignment associates to the right
+print c; // expect: 7.0
+print d; // expect: 7.0
