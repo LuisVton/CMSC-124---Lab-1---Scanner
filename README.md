@@ -34,11 +34,11 @@ nothing is implicit.
 | `./run --tokenize <file>` | Prints the token stream for one source file. |
 | `./run --parse <file>` | Prints the parsed tree. |
 | `./run --eval <file>` | Evaluates each expression and prints its value. |
-| `./run` | Starts the REPL, which scans and prints tokens one line at a time. |
+| `./run` | Starts the REPL, which evaluates expressions and prints values one line at a time. |
 
-Exit codes: 0 when a scan finishes cleanly, 65 when the scanner rejects the
-input before anything runs, 70 when execution starts and then dies at runtime
-(due in Lab 3).
+Exit codes: 0 when a run finishes cleanly, 65 when the scanner or parser
+rejects the input before anything runs, 70 when evaluation starts and then
+hits a runtime error.
 
 ## File extension
 
@@ -108,8 +108,8 @@ is `3` `.` `toString`, and `123.` and `.5` scan as a number plus a `.` token.
 - Line comments: `//` through the end of the line
 - Block comments: not supported
 - Nesting: not applicable (line comments only)
-- Harness note: `comment_prefix` in `tests/lab*/manifest.json` will be set to
-  `//` once inline mode arrives in Lab 3.
+- Harness note: `tests/lab3/manifest.json` sets `comment_prefix` to `//` so
+  the inline-mode harness can find annotations inside comments.
 
 ## Whitespace and termination
 
@@ -208,8 +208,61 @@ recorded in the changelog.
 
 ## Semantics
 
-Due in Lab 3 (values and types, printing, truthiness, operator semantics),
-Lab 4 (scope and bindings), and Lab 5 (control flow and functions).
+The evaluator walks each expression tree post-order — children first, then
+the node's own operation — so the Lab 2 tree shape alone decides precedence.
+Values are stored uniformly in Kotlin's `Any?`: numbers are `Double`, strings
+are `String`, booleans are `Boolean`, and Dan `nil` is `null`. The host is
+statically typed, so `Any?` is the one slot that can hold any of Dan's
+values, and each operator interrogates the runtime type it receives.
+
+### Printing values
+
+`--eval` and the REPL share one formatter, so a value prints the same way in
+both:
+
+| Value | Prints as |
+|---|---|
+| number | the Double's text; whole numbers keep a trailing `.0` — `5.0` |
+| string | the raw value, no quotes |
+| boolean | `true` / `false` |
+| nil | `nil` |
+
+### Truthiness
+
+Only `false` and `nil` are falsey; every other value — including `0` and the
+empty string — is truthy. `!` negates through this rule, and `and`/`or` use
+it to decide whether their right operand needs evaluating.
+
+### Operators
+
+| Operator | Rules |
+|---|---|
+| `+` | two numbers: their sum; two strings: their concatenation; anything mixed: runtime error `Operands must be two numbers or two strings.` |
+| `-` `*` `/` | two numbers; anything else: runtime error `Operands must be numbers.` |
+| `>` `>=` `<` `<=` | two numbers, returning a boolean; anything else: the same runtime error |
+| unary `-` | one number; anything else: runtime error `Operand must be a number.` |
+| `==` `!=` | any pair of values; values of different runtime types are never equal, so `1 == "1"` is `false`, not an error; `nil` equals only `nil` |
+| `and` `or` | short-circuit: the right operand is evaluated only when the left is truthy (`and`) or falsey (`or`); they return one of their operands instead of coercing to boolean |
+
+Operands evaluate left to right in every binary expression. The order is
+fixed so that once operands can perform side effects (Lab 5), the observable
+order matches the source order.
+
+### Division by zero
+
+Dividing by zero — including negative zero — is a runtime error
+(`Division by zero.`). Dan deliberately does not inherit IEEE 754's
+`Infinity` result, so a bad division surfaces at the line that caused it
+instead of silently producing a value.
+
+### Runtime errors
+
+A runtime error stops evaluation of the current expression and reports
+`[line N] Runtime error: Message.` on stderr. In file mode the process then
+exits 70, and values printed before the failure are kept. In the REPL the
+message prints and the prompt returns. A host-language exception never
+escapes to the top level: every failure a Dan program can cause is caught at
+the CLI boundary and reported in Dan's own format.
 
 ## Native functions
 
@@ -224,17 +277,19 @@ Message format:
 [line 1] Error: Unexpected character '@'.
 [line 2] Error at end: Expect ')' after expression.
 [line 1] Error at '+': Expect expression.
+[line 3] Runtime error: Operands must be numbers.
 ```
 
-The first two shapes come from the scanner, the last two from the parser
+The first two shapes come from the scanner, the next two from the parser
 (`at end` means end of file; otherwise the offending token's lexeme is
-quoted).
+quoted), and the last from the evaluator, which reports the line of the
+operator whose operands turned out wrong.
 
 | Failure | Exit code |
 |---|---|
 | lexical error (unterminated string, unexpected character, invalid escape) | 65 |
 | syntax error (unbalanced parentheses, missing operand, unexpected token) | 65 |
-| runtime error | 
+| runtime error (wrong operand types, negating a non-number, division by zero) | 70 |
 
 A file with lexical errors prints no token stream: diagnostics go to stderr
 only, and the process exits 65 after reporting every error it can find in one
@@ -242,6 +297,9 @@ pass. A file with any syntax error behaves the same way — nothing on stdout,
 diagnostics on stderr, exit 65 — but the parser recovers by synchronizing to
 the next line after each error, so one run can report several problems, one
 per bad line. In the REPL, a bad line reports its errors and the session
+continues. A runtime error prints `[line N] Runtime error: Message.` on
+stderr; in file mode output printed before the failing line is kept and the
+process exits 70, and in the REPL the message prints and the session
 continues.
 
 ## Testing conventions
@@ -250,6 +308,8 @@ continues.
 |---|---|---|---|
 | tests/lab0 | Toolchain check | sidecar | none |
 | tests/lab1 | Scanner | sidecar | `--tokenize` |
+| tests/lab2 | Parser | sidecar | `--parse` |
+| tests/lab3 | Evaluator | inline | `--eval` |
 
 The lab1 suite proves, one file at a time: keyword and identifier scanning
 (including `variable` and `iffy`), every single- and multi-character operator
@@ -260,12 +320,22 @@ multiple lines, an empty file (EOF token only), and the three rejections:
 unterminated string, unexpected character, and invalid escape — each with an
 empty `.expected` and a `.exit` containing 65.
 
+The lab2 suite covers literals, precedence, grouping, comparison, and logic
+trees against the frozen parse format, plus one syntax error with a `.exit`
+of 65. The lab3 suite switches to inline mode, so every `.dan` file carries
+its own `// expect:` annotations: literals, arithmetic, strings,
+comparisons, equality across types, truthiness, short-circuiting `and`/`or`,
+a long mixed expression, one static error (exit 65), and one runtime error
+per file (exit 70).
+
 Run locally with:
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/WhiteLicorice/cmsc-124-harness/v1.1/run_tests.py -o run_tests.py
 ./build.sh
 python3 run_tests.py tests/lab1
+python3 run_tests.py tests/lab2
+python3 run_tests.py tests/lab3
 ```
 
 (`run_tests.py` is git-ignored; CI fetches it the same way.)
@@ -355,3 +425,4 @@ Token(type=EOF, lexeme=, literal=null, line=5)
 |---|---|
 | Lab 1 | First draft: ten keywords, C-family operators and punctuation, `//` line comments, Double-only numbers with dot rules, multiline strings with four escapes, frozen token output format, and the `--tokenize`/REPL interface. |
 | Lab 2 | Expression grammar frozen — `or`/`and`/equality/comparison/term/factor/unary/primary, left-associative binary operators, right-associative unary — with one expression per line; prefix parenthesized parse output with `(group ...)`, `2.0`-style numbers, and raw string values; syntax errors exit 65. |
+| Lab 3 | Evaluator frozen — `Any?` values (Double/String/Boolean/nil), `5.0`-style numbers, raw strings, `nil` printing; truthiness: only `false` and `nil` are falsey; left-to-right operands with short-circuiting `and`/`or` returning operands; equality false across types; division by zero and wrong-typed operands are runtime errors (`[line N] Runtime error: …`, exit 70); `--eval` flag and an evaluating REPL; inline test mode. |
