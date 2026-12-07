@@ -1,5 +1,5 @@
 {
-  "ext": ".kt",
+  "ext": ".dan",
   "mode": "sidecar",
   "run_entrypoint": "./run"
 }

@@ -1,0 +1,3 @@
+// The Lab 0 greeting, now an actual Dan program: the first thing this
+// repository ever committed runs through its own interpreter.
+print "Hello from our interpreter!";
