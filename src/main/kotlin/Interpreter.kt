@@ -1,0 +1,130 @@
+/**
+ * Evaluates Dan expressions by recursively evaluating child expressions
+ * before applying the current node's operation (post-order traversal).
+ *
+ * Runtime values use Kotlin's Any?: Double, String, Boolean, or null (Dan nil).
+ * Binary operands are evaluated left-to-right. The and/or operators
+ * short-circuit and return one of their operands, as in Lox.
+ */
+class Interpreter {
+
+    /** Evaluate one AST expression and return its Dan runtime value. */
+    fun evaluate(expression: Expr): Any? = when (expression) {
+        is Literal -> expression.value
+        is Grouping -> evaluate(expression.expression)
+        is Unary -> evaluateUnary(expression)
+        is Binary -> evaluateBinary(expression)
+    }
+
+    private fun evaluateUnary(expression: Unary): Any? {
+        val right = evaluate(expression.right)
+
+        return when (expression.operator.type) {
+            TokenType.MINUS -> {
+                checkNumberOperand(expression.operator, right)
+                -(right as Double)
+            }
+            TokenType.BANG -> !isTruthy(right)
+            else -> throw IllegalStateException(
+                "Unsupported unary operator: ${expression.operator.lexeme}"
+            )
+        }
+    }
+
+    private fun evaluateBinary(expression: Binary): Any? {
+        val operator = expression.operator
+
+        // and/or are special: the right side is evaluated only when needed.
+        if (operator.type == TokenType.AND) {
+            val left = evaluate(expression.left)
+            return if (!isTruthy(left)) left else evaluate(expression.right)
+        }
+        if (operator.type == TokenType.OR) {
+            val left = evaluate(expression.left)
+            return if (isTruthy(left)) left else evaluate(expression.right)
+        }
+
+        // All ordinary binary operators evaluate left first, then right.
+        val left = evaluate(expression.left)
+        val right = evaluate(expression.right)
+
+        return when (operator.type) {
+            TokenType.PLUS -> when {
+                left is Double && right is Double -> left + right
+                left is String && right is String -> left + right
+                else -> throw RuntimeError(
+                    operator,
+                    "Operands must be two numbers or two strings."
+                )
+            }
+
+            TokenType.MINUS -> {
+                checkNumberOperands(operator, left, right)
+                (left as Double) - (right as Double)
+            }
+            TokenType.STAR -> {
+                checkNumberOperands(operator, left, right)
+                (left as Double) * (right as Double)
+            }
+            TokenType.SLASH -> {
+                checkNumberOperands(operator, left, right)
+                val divisor = right as Double
+                if (divisor == 0.0) {
+                    throw RuntimeError(operator, "Division by zero.")
+                }
+                (left as Double) / divisor
+            }
+
+            TokenType.GREATER -> {
+                checkNumberOperands(operator, left, right)
+                (left as Double) > (right as Double)
+            }
+            TokenType.GREATER_EQUAL -> {
+                checkNumberOperands(operator, left, right)
+                (left as Double) >= (right as Double)
+            }
+            TokenType.LESS -> {
+                checkNumberOperands(operator, left, right)
+                (left as Double) < (right as Double)
+            }
+            TokenType.LESS_EQUAL -> {
+                checkNumberOperands(operator, left, right)
+                (left as Double) <= (right as Double)
+            }
+
+            TokenType.EQUAL_EQUAL -> isEqual(left, right)
+            TokenType.BANG_EQUAL -> !isEqual(left, right)
+
+            else -> throw IllegalStateException(
+                "Unsupported binary operator: ${operator.lexeme}"
+            )
+        }
+    }
+
+    /** Dan's truthiness rule: only false and nil are falsey. */
+    fun isTruthy(value: Any?): Boolean = when (value) {
+        null -> false
+        is Boolean -> value
+        else -> true
+    }
+
+    /** Equality works across all types; unlike types are never equal. */
+    fun isEqual(left: Any?, right: Any?): Boolean {
+        if (left == null && right == null) return true
+        if (left == null || right == null) return false
+        if (left::class != right::class) return false
+        return left == right
+    }
+
+    private fun checkNumberOperand(operator: Token, operand: Any?) {
+        if (operand !is Double) {
+            throw RuntimeError(operator, "Operand must be a number.")
+        }
+    }
+
+    private fun checkNumberOperands(operator: Token, left: Any?, right: Any?) {
+        if (left !is Double || right !is Double) {
+            throw RuntimeError(operator, "Operands must be numbers.")
+        }
+    }
+}
