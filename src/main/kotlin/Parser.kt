@@ -24,6 +24,90 @@ class Parser(private val tokens: List<Token>) {
     var hadError: Boolean = false
         private set
 
+    /**
+     * Parses a complete Lab 4 program. Unlike the legacy parse() entry point,
+     * this method uses semicolons and braces as grammar boundaries rather
+     * than treating physical lines as expression separators.
+     */
+    fun parseProgram(): List<Stmt> {
+        val statements = mutableListOf<Stmt>()
+        while (!isAtEnd()) {
+            val before = current
+            try {
+                statements.add(declaration())
+            } catch (_: ParseError) {
+                synchronizeStatement()
+            }
+            // A malformed recovery rule must never leave the parser spinning.
+            if (current == before && !isAtEnd()) advance()
+        }
+        return statements
+    }
+
+    private fun declaration(): Stmt = try {
+        if (match(TokenType.VAR)) varDeclaration() else statement()
+    } catch (error: ParseError) {
+        throw error
+    }
+
+    private fun varDeclaration(): Stmt {
+        val name = consume(TokenType.IDENTIFIER, "Expect variable name.")
+        val initializer = if (match(TokenType.EQUAL)) expression() else null
+        consume(TokenType.SEMICOLON, "Expect ';' after variable declaration.")
+        return Var(name, initializer)
+    }
+
+    private fun statement(): Stmt = when {
+        match(TokenType.PRINT) -> printStatement()
+        match(TokenType.LEFT_BRACE) -> blockStatement()
+        else -> expressionStatement()
+    }
+
+    private fun printStatement(): Stmt {
+        val value = expression()
+        consume(TokenType.SEMICOLON, "Expect ';' after value.")
+        return Print(value)
+    }
+
+    private fun expressionStatement(): Stmt {
+        val value = expression()
+        consume(TokenType.SEMICOLON, "Expect ';' after expression.")
+        return Expression(value)
+    }
+
+    private fun blockStatement(): Stmt {
+        val statements = mutableListOf<Stmt>()
+        while (!check(TokenType.RIGHT_BRACE) && !isAtEnd()) {
+            val before = current
+            try {
+                statements.add(declaration())
+            } catch (_: ParseError) {
+                synchronizeStatement()
+            }
+            if (current == before && !isAtEnd()) advance()
+        }
+        consume(TokenType.RIGHT_BRACE, "Expect '}' after block.")
+        return Block(statements)
+    }
+
+    /**
+     * Synchronizes at statement boundaries. It consumes a semicolon, but
+     * leaves a closing brace or a new declaration/statement starter for the
+     * enclosing parser. This permits multiple diagnostics in one source file.
+     */
+    private fun synchronizeStatement() {
+        if (isAtEnd()) return
+        if (previousOrNull()?.type == TokenType.SEMICOLON) return
+        while (!isAtEnd()) {
+            if (peek().type == TokenType.RIGHT_BRACE) return
+            if (peek().type == TokenType.VAR || peek().type == TokenType.PRINT ||
+                peek().type == TokenType.LEFT_BRACE) return
+            if (advance().type == TokenType.SEMICOLON) return
+        }
+    }
+
+    private fun previousOrNull(): Token? = if (current > 0) tokens[current - 1] else null
+
     /** Parses every expression in the file, in source order. */
     fun parse(): List<Expr> {
         val expressions = mutableListOf<Expr>()
@@ -53,7 +137,19 @@ class Parser(private val tokens: List<Token>) {
     // fold left-associatively; the loop form of `( op operand )*` is what
     // makes the tree grow down the left side.
 
-    private fun expression(): Expr = or()
+    private fun expression(): Expr = assignment()
+
+    /** Assignment is right-associative and only identifiers are valid targets. */
+    private fun assignment(): Expr {
+        val expr = or()
+        if (match(TokenType.EQUAL)) {
+            val equals = previous()
+            val value = assignment()
+            if (expr is Variable) return Assign(expr.name, value)
+            throw error(equals, "Invalid assignment target.")
+        }
+        return expr
+    }
 
     private fun or(): Expr {
         var expr = and()
@@ -125,6 +221,10 @@ class Parser(private val tokens: List<Token>) {
     }
 
     private fun primary(): Expr {
+        if (match(TokenType.IDENTIFIER)) {
+            return Variable(previous())
+        }
+
         if (match(TokenType.NUMBER, TokenType.STRING)) {
             return Literal(previous().literal)
         }
