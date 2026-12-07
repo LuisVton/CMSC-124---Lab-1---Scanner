@@ -1,0 +1,6 @@
+false and true     // expect: false
+true or false      // expect: true
+nil or "fallback"  // expect: fallback
+7 and 7            // expect: 7.0
+false and "never"  // expect: false
+"value" or "never" // expect: value

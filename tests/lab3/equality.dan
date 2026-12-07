@@ -1,0 +1,8 @@
+1 == 1           // expect: true
+1 != 1           // expect: false
+"same" == "same" // expect: true
+nil == nil       // expect: true
+1 == "1"         // expect: false
+true != false    // expect: true
+1 == true        // expect: false
+nil == false     // expect: false

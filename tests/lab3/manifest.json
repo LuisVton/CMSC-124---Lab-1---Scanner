@@ -1,0 +1,6 @@
+{
+  "ext": ".dan",
+  "flag": "--eval",
+  "mode": "inline",
+  "comment_prefix": "//"
+}
