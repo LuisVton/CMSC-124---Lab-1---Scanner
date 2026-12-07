@@ -12,15 +12,14 @@ fun main(args: Array<String>) {
         args.size == 2 && args[0] == "--tokenize" -> tokenizeFile(args[1])
         args.size == 2 && args[0] == "--parse" -> parseFile(args[1])
         args.size == 2 && args[0] == "--eval" -> evalFile(args[1])
-        // Lab 0's regression test runs ./run <file> with no flag and expects
-        // the greeting, so that invocation must keep working.
-        args.size == 1 && !args[0].startsWith("--") -> print("Hello from our interpreter!\n")
+        args.size == 1 && !args[0].startsWith("--") -> runFile(args[0])
         else -> usageError()
     }
 }
 
 private fun usageError() {
     System.err.println("Usage:")
+    System.err.println("  ./run <source-file>               execute a program")
     System.err.println("  ./run --tokenize <source-file>   scan a file and print its tokens")
     System.err.println("  ./run --parse <source-file>      parse a file and print its expression trees")
     System.err.println("  ./run --eval <source-file>       evaluate a file and print each expression's value")
@@ -97,15 +96,38 @@ private fun evalFile(path: String) {
     }
 }
 
-// Shared value formatting for --eval and the REPL, so the two paths cannot
-// drift apart: whole Doubles keep a trailing .0, strings print raw, and Dan
-// nil prints as nil.
-private fun stringify(value: Any?): String = when (value) {
-    null -> "nil"
-    else -> value.toString()
+private fun runFile(path: String) {
+    val scanner = Scanner(readSource(path))
+    val tokens = scanner.scanTokens()
+    if (scanner.hadError) {
+        exitProcess(EXIT_REJECTED)
+    }
+
+    val parser = Parser(tokens)
+    val statements = parser.parseProgram()
+
+    // A file with any syntax error runs nothing: diagnostics go to stderr
+    // only, and the process exits 65.
+    if (parser.hadError) {
+        exitProcess(EXIT_REJECTED)
+    }
+
+    val interpreter = Interpreter()
+    try {
+        // Only print statements produce output in file mode; expression
+        // statement values are discarded.
+        statements.forEach { interpreter.execute(it) }
+    } catch (error: RuntimeError) {
+        System.err.println("[line ${error.operator.line}] Runtime error: ${error.message}")
+        exitProcess(EXIT_RUNTIME_ERROR)
+    }
 }
 
 private fun runRepl() {
+    // One interpreter for the whole session: variables declared on one line
+    // stay bound for the next, and a runtime error only ends the line.
+    val interpreter = Interpreter()
+
     while (true) {
         print("> ")
         System.out.flush()
@@ -120,19 +142,23 @@ private fun runRepl() {
         }
 
         val parser = Parser(tokens)
-        val expressions = parser.parse()
+        val statements = parser.parseProgram()
         if (parser.hadError) {
             continue
         }
 
-        val interpreter = Interpreter()
-        expressions.forEach { expression ->
-            try {
-                print("${stringify(interpreter.evaluate(expression))}\n")
-            } catch (error: RuntimeError) {
-                // A bad value reports on stderr and the session continues.
-                System.err.println("[line ${error.operator.line}] Runtime error: ${error.message}")
+        // A lone expression statement is the one case where the REPL shows a
+        // value that file mode would discard.
+        val loneExpression = statements.singleOrNull() as? Expression
+        try {
+            if (loneExpression != null) {
+                print("${stringify(interpreter.evaluate(loneExpression.expression))}\n")
+            } else {
+                statements.forEach { interpreter.execute(it) }
             }
+        } catch (error: RuntimeError) {
+            // A bad value reports on stderr and the session continues.
+            System.err.println("[line ${error.operator.line}] Runtime error: ${error.message}")
         }
     }
 }
