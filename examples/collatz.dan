@@ -1,0 +1,50 @@
+// Collatz orbit explorer.
+//
+// For every starting number below a bound, follow the Collatz rule — even
+// numbers halve, odd numbers become 3n + 1 — until the orbit reaches 1, and
+// report which start needed the most steps. The search exercises function
+// calls, conditionals, while loops, and the clock() native, which times the
+// run. Run it with:
+//
+//   ./run examples/collatz.dan
+
+fun isEven(n) {
+    return n == floor(n / 2) * 2;
+}
+
+fun orbitLength(start) {
+    var n = start;
+    var steps = 0;
+    while (n > 1) {
+        if (isEven(n)) {
+            n = n / 2;
+        } else {
+            n = 3 * n + 1;
+        }
+        steps = steps + 1;
+    }
+    return steps;
+}
+
+var started = clock();
+
+var bound = 10000;
+var recordStart = 1;
+var recordSteps = 0;
+var candidate = 1;
+
+while (candidate < bound) {
+    var steps = orbitLength(candidate);
+    if (steps > recordSteps) {
+        recordStart = candidate;
+        recordSteps = steps;
+    }
+    candidate = candidate + 1;
+}
+
+print "Longest orbit below 10000 starts at:";
+print recordStart;
+print "taking this many steps:";
+print recordSteps;
+print "search took seconds:";
+print clock() - started;
