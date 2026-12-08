@@ -21,8 +21,8 @@ enum class TokenType {
     IDENTIFIER, STRING, NUMBER,
 
     // Reserved words.
-    AND, ELSE, FALSE, IF, NIL, OR,
-    PRINT, TRUE, VAR, WHILE,
+    AND, ELSE, FALSE, FUN, IF, NIL, OR,
+    PRINT, RETURN, TRUE, VAR, WHILE,
 
     // Marks the end of the source.
     EOF

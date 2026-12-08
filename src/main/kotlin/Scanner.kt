@@ -28,10 +28,12 @@ class Scanner(private val source: String) {
         "and" to TokenType.AND,
         "else" to TokenType.ELSE,
         "false" to TokenType.FALSE,
+        "fun" to TokenType.FUN,
         "if" to TokenType.IF,
         "nil" to TokenType.NIL,
         "or" to TokenType.OR,
         "print" to TokenType.PRINT,
+        "return" to TokenType.RETURN,
         "true" to TokenType.TRUE,
         "var" to TokenType.VAR,
         "while" to TokenType.WHILE
