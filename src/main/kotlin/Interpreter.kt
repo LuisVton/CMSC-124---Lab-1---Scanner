@@ -8,12 +8,36 @@
  * chained to the current one, and leaving it restores the previous one even
  * when a runtime error unwinds the call stack.
  *
- * Runtime values use Kotlin's Any?: Double, String, Boolean, or null (Dan nil).
- * Binary operands are evaluated left-to-right. The and/or operators
- * short-circuit and return one of their operands, as in Lox.
+ * Runtime values use Kotlin's Any?: Double, String, Boolean, null (Dan nil),
+ * or a Callable (functions are first-class values). Binary operands are
+ * evaluated left-to-right. The and/or operators short-circuit and return one
+ * of their operands, as in Lox. A function call evaluates its callee and
+ * arguments in the call-site environment, then hands them to the callable;
+ * user functions execute their body in a fresh environment parented to the
+ * environment where they were declared, so Dan is lexically scoped.
  */
 class Interpreter {
-    private var environment = Environment()
+    private val globals = Environment()
+    private var environment = globals
+
+    // How many call frames are currently open. A return statement is only
+    // meaningful inside one, so the top level rejects it.
+    private var callDepth = 0
+
+    // The parenthesis token of the call currently executing, so native
+    // functions can report runtime errors against the call's source line.
+    // The sentinel is never observable: natives only run inside a call.
+    private var activeCallParen: Token = Token(TokenType.EOF, "", null, 0)
+
+    init {
+        globals.define("clock", NativeClock())
+        globals.define("type", NativeType())
+        globals.define("floor", NativeFloor())
+    }
+
+    /** A RuntimeError reported at the line of the call in progress. */
+    fun runtimeError(message: String): RuntimeError =
+        RuntimeError(activeCallParen, message)
 
     /** Evaluate one AST expression and return its Dan runtime value. */
     fun evaluate(expression: Expr): Any? = when (expression) {
@@ -23,13 +47,42 @@ class Interpreter {
         is Binary -> evaluateBinary(expression)
         is Variable -> environment.get(expression.name)
         is Assign -> evaluateAssign(expression)
-        is Call -> throw UnsupportedOperationException("Call evaluation is implemented by Member 2.")
+        is Call -> evaluateCall(expression)
     }
 
     private fun evaluateAssign(expression: Assign): Any? {
         val value = evaluate(expression.value)
         environment.assign(expression.name, value)
         return value
+    }
+
+    private fun evaluateCall(expression: Call): Any? {
+        val callee = evaluate(expression.callee)
+
+        // Arguments evaluate left to right, before any callability or arity
+        // check, so their side effects happen in source order even when the
+        // call is about to be rejected.
+        val arguments = expression.arguments.map { evaluate(it) }
+
+        if (callee !is Callable) {
+            throw RuntimeError(expression.paren, "Can only call functions.")
+        }
+        if (arguments.size != callee.arity()) {
+            throw RuntimeError(
+                expression.paren,
+                "Expected ${callee.arity()} arguments but got ${arguments.size}."
+            )
+        }
+
+        callDepth++
+        val previousParen = activeCallParen
+        activeCallParen = expression.paren
+        return try {
+            callee.call(this, arguments)
+        } finally {
+            activeCallParen = previousParen
+            callDepth--
+        }
     }
 
     /** Execute one AST statement for its effect. */
@@ -42,12 +95,26 @@ class Interpreter {
                 statement.initializer?.let { evaluate(it) }
             )
             is Block -> executeBlock(statement.statements, Environment(environment))
-            is If, is While, is FunctionDeclaration, is Return ->
-                throw UnsupportedOperationException("Lab 5 statement execution is implemented by Member 2.")
+            is If -> executeIf(statement)
+            is While -> executeWhile(statement)
+            is FunctionDeclaration -> environment.define(
+                statement.name.lexeme,
+                UserFunction(statement, environment)
+            )
+            is Return -> executeReturn(statement)
         }
     }
 
-    private fun executeBlock(statements: List<Stmt>, blockEnvironment: Environment) {
+    /**
+     * Executes [statements] with [blockEnvironment] as the current
+     * environment, restoring the previous one afterwards.
+     *
+     * UserFunction.call also uses this entry point, so the function body and
+     * every nested block share the same restoration guarantee: the finally
+     * block runs on normal completion, on a ReturnSignal unwind, and on a
+     * runtime error, leaving the caller's environment active in all cases.
+     */
+    fun executeBlock(statements: List<Stmt>, blockEnvironment: Environment) {
         val previous = environment
         try {
             environment = blockEnvironment
@@ -57,6 +124,28 @@ class Interpreter {
             // REPL evaluating in the scope it started from.
             environment = previous
         }
+    }
+
+    private fun executeIf(statement: If) {
+        if (isTruthy(evaluate(statement.condition))) {
+            execute(statement.thenBranch)
+        } else {
+            statement.elseBranch?.let { execute(it) }
+        }
+    }
+
+    private fun executeWhile(statement: While) {
+        while (isTruthy(evaluate(statement.condition))) {
+            execute(statement.body)
+        }
+    }
+
+    private fun executeReturn(statement: Return) {
+        if (callDepth == 0) {
+            throw RuntimeError(statement.keyword, "Cannot return from top-level code.")
+        }
+        val value = statement.value?.let { evaluate(it) }
+        throw ReturnSignal(value)
     }
 
     private fun evaluateUnary(expression: Unary): Any? {
