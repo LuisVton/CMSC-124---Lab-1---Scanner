@@ -11,11 +11,11 @@ Dan is a small, dynamically typed, imperative language built for the CMSC 124
 laboratory. It is the group's vehicle for learning how a programming language
 works from source text to execution: the scanner described here, a parser in
 Lab 2, and an interpreter in the labs after that. Dan is deliberately boring —
-a C-flavored language with `var` declarations, `print`, and `while` loops — so
-that every stage of its implementation stays small enough to finish, test, and
-defend in one semester. Writing Dan feels like writing a trimmed-down,
-beginner-friendly C: statements end in semicolons, blocks wear braces, and
-nothing is implicit.
+a C-flavored language with `var` declarations, `print`, `if`/`else` and
+`while` control flow, and first-class functions — so that every stage of its
+implementation stays small enough to finish, test, and defend in one semester.
+Writing Dan feels like writing a trimmed-down, beginner-friendly C: statements
+end in semicolons, blocks wear braces, and nothing is implicit.
 
 ## Host language and build
 
@@ -55,6 +55,8 @@ hits a runtime error.
 | `if` | Begins a conditional. |
 | `else` | The alternative branch of an `if`. |
 | `while` | Begins a loop. |
+| `fun` | Declares a named function. |
+| `return` | Exits a function, carrying a value to the caller. |
 | `true` | The boolean true literal. |
 | `false` | The boolean false literal. |
 | `fun` | Declares a named function. |
@@ -70,7 +72,8 @@ name.
 
 | Operator | Category | Operands | Associativity | Precedence |
 |---|---|---|---|---|
-| `(` `)` | grouping | — | none | highest |
+| `(` `)` | grouping | — | none | 9 (highest) |
+| `f(…)` | call | postfix | left | 8 |
 | `!` `-` | unary | unary | right | 7 |
 | `*` `/` | arithmetic | binary | left | 6 |
 | `+` `-` | arithmetic | binary | left | 5 |
@@ -81,8 +84,9 @@ name.
 | `=` | assignment | binary | right | — |
 
 Precedence and associativity are binding as of Lab 2, encoded in the grammar
-below; this table is a summary of it. 1 is the loosest binding. `=` needs
-statements and arrives in Lab 4, so no grammar rule mentions it yet.
+below; this table is a summary of it. 1 is the loosest binding. Calls arrived
+in Lab 5: a pair of parentheses applied to whatever expression precedes them,
+so `-f(x)` means `-(f(x))` and `get()(1)` calls the result of `get()`.
 
 ### Literals
 
@@ -173,45 +177,66 @@ span physical lines when the syntax demands it — inside a parenthesized
 group or a multiline string. A binary operator must begin on the same line
 as its left operand, so a new line always starts a new expression.
 
+Since Lab 5, a primary may be followed by call parentheses (`f(1)`,
+`get()(2)`); in this frozen expression mode the opening parenthesis must
+start on the same line as the callee, like a binary operator.
+
 Not in this Lab 2 expression grammar: `=` assignment, identifiers, and the
-statement keywords (`var`, `print`, `if`, `else`, `while`). In the frozen
-`--parse`/`--eval` mode, a line beginning with one is a syntax error. They
-are part of the Lab 4 program grammar above.
+statement keywords (`var`, `print`, `if`, `else`, `while`, `fun`, `return`).
+In the frozen `--parse`/`--eval` mode, a line beginning with one is a syntax
+error. They are part of the Lab 4 program grammar above.
 
-## Lab 4 program grammar
+## Lab 5 program grammar
 
-Lab 4 adds imperative statements and lexical block scopes. A complete source
-file is a sequence of declarations. Declarations and statements are separated
-by semicolons; physical newlines are whitespace and no longer delimit programs.
+Lab 4 added imperative statements and lexical block scopes; Lab 5 completes
+the statement set with control flow and functions. A complete source file is
+a sequence of declarations. Declarations and statements are separated by
+semicolons; physical newlines are whitespace and no longer delimit programs.
 
 ```text
 program       → declaration* EOF ;
-declaration   → varDecl | statement ;
+declaration   → funDecl | varDecl | statement ;
+funDecl       → "fun" IDENTIFIER "(" parameters? ")" block ;
+parameters    → IDENTIFIER ( "," IDENTIFIER )* ;
 varDecl       → "var" IDENTIFIER ( "=" expression )? ";" ;
-statement     → printStmt | exprStmt | block ;
+statement     → ifStmt | whileStmt | returnStmt | printStmt | exprStmt | block ;
+ifStmt        → "if" "(" expression ")" statement ( "else" statement )? ;
+whileStmt     → "while" "(" expression ")" statement ;
+returnStmt    → "return" expression? ";" ;
 printStmt     → "print" expression ";" ;
 exprStmt      → expression ";" ;
 block         → "{" declaration* "}" ;
 expression    → assignment ;
 assignment    → IDENTIFIER "=" assignment | or ;
+call          → primary ( "(" arguments? ")" )* ;
+arguments     → expression ( "," expression )* ;
 ```
 
 The existing `or`, `and`, equality, comparison, term, factor, unary, and
 primary precedence rules remain unchanged. Assignment is right-associative
-and its left side must be an identifier. Identifiers are now valid primary
+and its left side must be an identifier. Identifiers are valid primary
 expressions and read the binding selected by the runtime environment.
 
-A declaration is legal at top level and inside a block. `print` and expression
-statements are legal at either location. Blocks may nest to arbitrary depth.
-A `var` declaration creates a binding in the current scope; assignment updates
-an already-existing binding and never implicitly declares one. The runtime
-uses lexical scope: lookup checks the innermost environment first, then its
-enclosing environment. Nested declarations may shadow outer declarations.
+The branches of `if`/`while` are single statements, which is what makes
+single-statement branches, `else if` chains, and nested loops work with no
+extra grammar. A dangling `else` binds to the nearest unmatched `if`, which
+recursive descent produces naturally. Calling is a postfix operator — a pair
+of parentheses applied to whatever expression precedes them — so
+`getCallback()()` parses as a call whose callee is itself a call.
+
+A declaration is legal at top level and inside a block. `print`, expression,
+`if`, `while`, and `return` statements are legal at either location. Blocks
+may nest to arbitrary depth. A `var` declaration creates a binding in the
+current scope; assignment updates an already-existing binding and never
+implicitly declares one. The runtime uses lexical scope: lookup checks the
+innermost environment first, then its enclosing environment. Nested
+declarations may shadow outer declarations.
 
 The Lab 4 parser entry point is `parseProgram()`, which returns `List<Stmt>`.
 The legacy `parse()` expression entry point remains for the Lab 2 and Lab 3
-flags. The statement AST consists of `Var`, `Print`, `Expression`, and `Block`;
-expression nodes add `Variable` and `Assign`.
+flags. The statement AST consists of `Var`, `Print`, `Expression`, `Block`,
+`If`, `While`, `Function`, and `Return`; expression nodes add `Variable`,
+`Assign`, and `Call`.
 
 ## Parse output format
 
@@ -229,6 +254,8 @@ rules. That is also why the tests compare against it.
 - binary: `(op left right)` — e.g. `(+ 1.0 (* 2.0 3.0))`
 - grouping: `(group inner)` — the parentheses themselves are not kept in
   the tree
+- call: `(call callee arg1 arg2)` — e.g. `(call f 1.0)`, with the callee
+  first and the arguments in source order
 
 Example:
 
@@ -292,6 +319,53 @@ Dividing by zero — including negative zero — is a runtime error
 `Infinity` result, so a bad division surfaces at the line that caused it
 instead of silently producing a value.
 
+### Control flow
+
+`if` evaluates its condition, applies the truthiness rule above, and executes
+exactly one branch: the then branch when the condition is truthy, the else
+branch (when present) otherwise. An `if` without an `else` does nothing when
+the condition is falsey. `while` re-evaluates its condition before every
+iteration and stops when it becomes falsey; a falsey first condition means
+zero iterations. Both conditions and bodies are ordinary Dan expressions and
+statements, so nested `if`s, `else if` chains, and loops inside loops need no
+special machinery.
+
+`return` stops the innermost enclosing function and hands its value to the
+caller; a bare `return` produces `nil`. The value travels by throwing a
+`ReturnSignal` that unwinds every block, loop, and conditional between the
+statement and the call frame — the interpreter never has to check for a
+return after each statement. A `return` outside any function is detected at
+run time: `Cannot return from top-level code.` on stderr, exit 70.
+
+### Functions
+
+A `fun` declaration binds the function's name in the current environment,
+exactly like a `var` initializer, so a function's name is just a variable.
+Functions are first-class values: the callee of a call is an arbitrary
+expression, so functions can be stored in variables, passed as arguments,
+returned from calls, and chained (`get()()`).
+
+A call evaluates its callee, then its arguments left to right, in the
+environment at the call site. The callee must be a function (otherwise
+`Can only call functions.`), and the argument count must equal the function's
+arity (otherwise `Expected N arguments but got M.`); both are runtime errors
+on stderr with exit 70. A user function then executes its body in a fresh
+environment whose enclosing environment is the one where the function was
+declared — never the call site — binds each parameter in that environment,
+and produces the returned value, or `nil` when the body falls off the end.
+Native functions run host code instead of a body; both kinds share one
+callable interface, so the not-callable check and arity checking happen in a
+single place.
+
+| Decision | Dan's rule |
+|---|---|
+| Function syntax | Named declarations only: `fun name(params) { body }`. No anonymous functions, no default parameters, no variadics. |
+| Arity | Fixed at declaration; checked at call time for user and native functions alike. |
+| Function result | The value of an explicit `return`, or `nil` when the body completes without one. |
+| Return mechanism | A stack-trace-free `ReturnSignal` exception carries the value from the `return` statement to the call frame; nothing in between knows returns exist. |
+| Capture (closures) | Lexical: a function retains the environment where it was declared. Captured bindings stay usable after the defining call returns, and every call to a factory function captures fresh state — two closures from one factory never share it. |
+| Recursion | A function resolves its own name through the environment chain at call time, so recursion and mutual recursion work without special binding forms. |
+
 ### Runtime errors
 
 A runtime error stops evaluation of the current expression and reports
@@ -340,7 +414,7 @@ A `var` declaration without an initializer binds `nil`.
 | Paradigm | Imperative: programs are sequences of statements that change stored values. |
 | Mutability | Bindings are mutable. `=` updates an existing binding; its value — and its type, since Dan is dynamically typed — can change over the binding's lifetime. |
 | Scope (visibility) | Lexical. A binding becomes visible when its `var` declaration executes and stays visible to the end of the block that contains it. |
-| Storage lifetime | Stack-dynamic. Storage for a block's bindings is allocated when the block is entered and its environment is created, and released when the block exits, so the inner binding disappears even if the outer one is unaffected. Bindings at the top level of a program — or of a REPL session — use static storage and live for the whole run. Dan has no closures yet (Lab 5), so nothing retains a block's storage after it exits. |
+| Storage lifetime | Stack-dynamic. Storage for a block's bindings is allocated when the block is entered and its environment is created, and released when the block exits, so the inner binding disappears even if the outer one is unaffected. Bindings at the top level of a program — or of a REPL session — use static storage and live for the whole run. Since Lab 5, a closure retains the environment where a function was declared, so captured block storage outlives the block and is reclaimed only when the function becomes unreachable. |
 | Binding time | The name-to-storage binding is established at run time, when the declaration executes; the binding then holds any Dan value. |
 
 The host implements the chain with JVM objects, so "released" means the
@@ -354,9 +428,9 @@ Reading or assigning a name that was never declared is a runtime error:
 `[line N] Runtime error: Undefined variable 'x'.` on stderr, exit 70 in file
 mode, and the prompt returns in the REPL. Dan deliberately checks at run time
 (the Lox route) rather than rejecting such programs before execution starts:
-the check is simpler, and it leaves room for recursive functions in Lab 5
-without a separate resolution pass. The static information exists, and a
-future lab may revisit it.
+the check is simpler, and it is what lets recursive and mutually recursive
+functions resolve their own names at call time without a separate resolution
+pass.
 
 ### File mode and the REPL
 
@@ -365,7 +439,10 @@ future lab may revisit it.
 language, unlike `--eval`, which still prints every expression's value and
 is why that flag exists as a separate entry point. The first runtime error
 prints its diagnostic and stops the file with exit 70; output printed before
-the failure is kept. A file with any syntax error runs nothing and exits 65.
+the failure is kept. An error raised inside a function body — a bad operand,
+division by zero, an undefined variable, a bad call — unwinds the call and
+every enclosing block the same way, leaving the environment as it was before
+the call. A file with any syntax error runs nothing and exits 65.
 
 `./run` starts the REPL, which reads one line at a time and executes it with
 one interpreter shared across the whole session, so bindings persist from
@@ -378,7 +455,18 @@ after the failure still land in the right scope.
 
 ## Native functions
 
-Due in Lab 5.
+Dan ships three native functions, defined in the global environment before
+any user code runs, so programs see them as ordinary global names:
+
+| Function | Arity | Return type | Purpose |
+|---|---|---|---|
+| `clock()` | 0 | number (Double) | The current wall-clock time in seconds, with a fractional part. |
+| `type(value)` | 1 | string | The name of a value's runtime type: `number`, `string`, `boolean`, `nil`, or `function`. |
+| `floor(value)` | 1 | number (Double) | `value` rounded down to the nearest whole number; a non-number operand is a runtime error. Dan's only arithmetic is Double, so `floor` is how Dan code tests parity or extracts an integer part. |
+
+Natives implement the same callable interface as user functions, so the
+not-callable check and arity checking live in one place in the interpreter
+and apply to both kinds. Output remains a `print` statement, as in Lab 4.
 
 ## Errors and diagnostics
 
@@ -390,6 +478,9 @@ Message format:
 [line 2] Error at end: Expect ')' after expression.
 [line 1] Error at '+': Expect expression.
 [line 3] Runtime error: Operands must be numbers.
+[line 8] Runtime error: Can only call functions.
+[line 8] Runtime error: Expected 2 arguments but got 1.
+[line 3] Runtime error: Cannot return from top-level code.
 ```
 
 The first two shapes come from the scanner, the next two from the parser
@@ -401,7 +492,7 @@ operator whose operands turned out wrong.
 |---|---|
 | lexical error (unterminated string, unexpected character, invalid escape) | 65 |
 | syntax error (unbalanced parentheses, missing operand, unexpected token) | 65 |
-| runtime error (wrong operand types, negating a non-number, division by zero, undefined variable) | 70 |
+| runtime error (wrong operand types, negating a non-number, division by zero, undefined variable, calling a non-function, wrong argument count, return outside a function) | 70 |
 
 A file with lexical errors prints no token stream: diagnostics go to stderr
 only, and the process exits 65 after reporting every error it can find in one
@@ -423,6 +514,7 @@ continues.
 | tests/lab2 | Parser | sidecar | `--parse` |
 | tests/lab3 | Evaluator | inline | `--eval` |
 | tests/lab4 | Statements and state | inline | none (plain program execution) |
+| tests/lab5 | Control flow and functions | inline | none (plain program execution) |
 
 The lab1 suite proves, one file at a time: keyword and identifier scanning
 (including `variable` and `iffy`), every single- and multi-character operator
@@ -446,6 +538,19 @@ through the chain, assignment as an expression, redeclaration, uninitialized
 declarations, undefined variables (runtime error, exit 70), assignment to an
 undeclared name, and a runtime error inside nested blocks.
 
+The lab5 suite runs the same way. It covers conditionals (each branch,
+nesting, `else if`, dangling else), `while` loops including zero iterations,
+short-circuiting `and`/`or` with right operands that would fail at runtime if
+evaluated, calls with zero and several arguments, left-to-right argument
+evaluation, returns that propagate through nested loops and conditionals,
+recursion and mutual recursion, higher-order functions (passed, returned, and
+chained), two independent closures from one factory, lexical scope where
+caller and definition disagree, each native with stable expectations, output
+kept before a runtime error inside a function, and one file per call error:
+too few arguments, too many arguments, a non-callable value, a top-level
+return, and a non-number `floor` operand. Unit tests additionally prove that
+the environment is restored after a runtime error unwinds a call.
+
 Run locally with:
 
 ```bash
@@ -456,6 +561,7 @@ python3 run_tests.py tests/lab1
 python3 run_tests.py tests/lab2
 python3 run_tests.py tests/lab3
 python3 run_tests.py tests/lab4
+python3 run_tests.py tests/lab5
 ```
 
 (`run_tests.py` is git-ignored; CI fetches it the same way.)
@@ -467,6 +573,8 @@ var greeting = "hello"
 print greeting
 if true and not false
 while true
+fun greet(name) { return "Hello, " + name; }
+greet("Alice")
 ```
 
 Output of `./run --tokenize` on that file:
@@ -485,17 +593,41 @@ Token(type=IDENTIFIER, lexeme=not, literal=null, line=3)
 Token(type=FALSE, lexeme=false, literal=null, line=3)
 Token(type=WHILE, lexeme=while, literal=null, line=4)
 Token(type=TRUE, lexeme=true, literal=null, line=4)
-Token(type=EOF, lexeme=, literal=null, line=5)
+Token(type=FUN, lexeme=fun, literal=null, line=5)
+Token(type=IDENTIFIER, lexeme=greet, literal=null, line=5)
+Token(type=LEFT_PAREN, lexeme=(, literal=null, line=5)
+Token(type=IDENTIFIER, lexeme=name, literal=null, line=5)
+Token(type=RIGHT_PAREN, lexeme=), literal=null, line=5)
+Token(type=LEFT_BRACE, lexeme={, literal=null, line=5)
+Token(type=RETURN, lexeme=return, literal=null, line=5)
+Token(type=STRING, lexeme="Hello, ", literal=Hello, , line=5)
+Token(type=PLUS, lexeme=+, literal=null, line=5)
+Token(type=IDENTIFIER, lexeme=name, literal=null, line=5)
+Token(type=SEMICOLON, lexeme=;, literal=null, line=5)
+Token(type=RIGHT_BRACE, lexeme=}, literal=null, line=5)
+Token(type=IDENTIFIER, lexeme=greet, literal=null, line=6)
+Token(type=LEFT_PAREN, lexeme=(, literal=null, line=6)
+Token(type=STRING, lexeme="Alice", literal=Alice, line=6)
+Token(type=RIGHT_PAREN, lexeme=), literal=null, line=6)
+Token(type=EOF, lexeme=, literal=null, line=7)
 ```
+
+## Example programs
+
+- `examples/collatz.dan` — searches for the longest Collatz orbit below
+  10 000 and times the search with `clock()`. Run with
+  `./run examples/collatz.dan`.
+- `examples/temperature.dan` — the Lab 4 variables-and-scope demo. Run with
+  `./run examples/temperature.dan`.
 
 ## Design rationale
 
-- **Ten keywords, no more.** Every reserved word costs a variable name a user
+- **Twelve keywords, no more.** Every reserved word costs a variable name a user
   can never take, so the list is the smallest set that supports declarations
   (`var`), output (`print`), conditionals and loops (`if`, `else`, `while`),
-  and the language's literal values (`true`, `false`, `nil`, `and`, `or`).
-  `!` is deliberately not a keyword: it is an operator, and writing `if !done`
-  works without reserving another word.
+  functions (`fun`, `return`), and the language's literal values (`true`,
+  `false`, `nil`, `and`, `or`). `!` is deliberately not a keyword: it is an
+  operator, and writing `if !done` works without reserving another word.
 - **C-family punctuation.** Braces, semicolons, and the usual operator
   spellings keep Dan comparable to the Crafting Interpreters reference, so the
   scanner and the Lab 2 parser can be checked against a book instead of
@@ -517,6 +649,17 @@ Token(type=EOF, lexeme=, literal=null, line=5)
   makes `3.14` one token while keeping `3.toString` readable as it will be
   written in later labs. Leading and trailing dots are separate DOT tokens;
   nothing in Dan currently needs them to mean anything else.
+- **Functions are values, with one callable interface.** A function is just
+  a binding to a value that can be called, so user functions and natives
+  share arity checking and the not-callable check in a single place, and
+  adding a native later is a few lines that touch nothing else.
+- **`while` only.** `for` is syntactic sugar over `while` plus a block, and
+  `break`/`continue` add interpreter state for little power; recursion covers
+  the rest, so Dan ships one loop form.
+- **`floor` as a native.** Double-only arithmetic leaves no way to test
+  parity or extract an integer part; one host function is cheaper than an
+  integer type or a new operator, and it is what makes the Collatz example
+  expressible.
 
 ## Known limitations
 
@@ -528,16 +671,26 @@ Token(type=EOF, lexeme=, literal=null, line=5)
 - Multiline strings are permitted, so an unclosed quote consumes the rest of
   the file — the error appears at the opening quote's line only.
 - In the frozen `--parse`/`--eval` expression mode, expressions are
-  separated by lines, and a binary operator must begin on the same line as
-  its left operand: `(1 +\n2)` parses, but `(1\n+ 2)` is a syntax error,
+  separated by lines, and a binary operator — and, since Lab 5, the opening
+  parenthesis of a call — must begin on the same line as its left operand:
+  `(1 +\n2)` parses, but `(1\n+ 2)` is a syntax error,
   and a trailing operator at the end of a line takes its operand from the
   next line. In that mode the parser synchronizes by discarding the rest of
   the bad line, so one bad expression cannot hide later lines — but a
   multi-line expression broken on a later line loses that line's tokens too.
-- The REPL reads one line at a time, so a block must open and close on the
-  same line; there is no multi-line input yet.
+- The REPL reads one line at a time, so a block or function must open and
+  close on the same line; there is no multi-line input yet.
 - The scanner accepts escape sequences only inside strings; there is no
   character-literal syntax.
+- Dan has no `for` loop and no `break`/`continue`; `while` plus functions is
+  the only repetition.
+- Functions are named declarations only — no anonymous functions or
+  lambdas — and parameters are fixed, with no default or variadic forms.
+- Deep recursion eventually overflows the JVM call stack. Catching that
+  portably in Kotlin is awkward, so the overflow surfaces as a host
+  `StackOverflowError` rather than a clean Dan runtime error; keep recursive
+  tests to small inputs, as the harness kills any test after 15 seconds
+  anyway.
 
 ## Changelog
 
@@ -547,6 +700,7 @@ Token(type=EOF, lexeme=, literal=null, line=5)
 | Lab 2 | Expression grammar frozen — `or`/`and`/equality/comparison/term/factor/unary/primary, left-associative binary operators, right-associative unary — with one expression per line; prefix parenthesized parse output with `(group ...)`, `2.0`-style numbers, and raw string values; syntax errors exit 65. |
 | Lab 3 | Evaluator frozen — `Any?` values (Double/String/Boolean/nil), `5.0`-style numbers, raw strings, `nil` printing; truthiness: only `false` and `nil` are falsey; left-to-right operands with short-circuiting `and`/`or` returning operands; equality false across types; division by zero and wrong-typed operands are runtime errors (`[line N] Runtime error: …`, exit 70); `--eval` flag and an evaluating REPL; inline test mode. |
 | Lab 4 | Statements and state: `var` declarations with optional initializers, `print` statements, expression statements, and `{ }` blocks; semicolons terminate declarations and statements; lexical scope through a chain of environments — inner bindings shadow outer ones, lookup and assignment walk outward, and a name that exists nowhere is a runtime error (`Undefined variable 'x'.`, exit 70); `=` assignment is a right-associative expression that updates an existing binding and never declares one; uninitialized declarations bind `nil`; redeclaring a name in the same scope rebinds it; plain `./run <file>` executes programs (only `print` produces output, first runtime error stops the run), and the REPL keeps state across lines and prints bare expression values; storage is stack-dynamic per block, static at the top level. |
+| Lab 5 | Control flow and functions: `if`/`else` (dangling `else` binds to the nearest `if`), `while`, and `return` statements; `fun` declarations with fixed-arity parameters; calls as postfix expressions with chaining (`get()()`); functions are first-class values; lexical closures capture the declaring environment, every call runs in a fresh environment, and each factory call captures independent state; `return` unwinds nested blocks, loops, and conditionals via a stack-trace-free `ReturnSignal`, and `return` outside a function is a runtime error; natives `clock()`, `type(value)`, and `floor(value)` are defined in the global environment before user code runs; call errors (`Can only call functions.`, `Expected N arguments but got M.`) keep the Lab 3 diagnostic format, stderr, and exit 70; `fun` and `return` join the frozen keyword list; `examples/collatz.dan` showcases the finished language. |
 
 
 ## Lab 5 grammar additions (Member 1 parser work)
@@ -581,4 +735,5 @@ The recursive-descent conditional parser binds `else` to the nearest
 unmatched `if`: the then-branch is parsed recursively before the parser checks
 for an optional `else`. Runtime behavior for these AST nodes, function
 execution, closures, and native functions is supplied by Member 2's runtime
-implementation. See `LAB5_MEMBER1_HANDOFF.md` for the integration boundary.
+implementation. See `Lab5_SyntaxASTParser_Implementation.md` for the
+integration boundary.
