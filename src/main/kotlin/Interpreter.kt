@@ -23,6 +23,7 @@ class Interpreter {
         is Binary -> evaluateBinary(expression)
         is Variable -> environment.get(expression.name)
         is Assign -> evaluateAssign(expression)
+        is Call -> throw UnsupportedOperationException("Call evaluation is implemented by Member 2.")
     }
 
     private fun evaluateAssign(expression: Assign): Any? {
@@ -41,6 +42,8 @@ class Interpreter {
                 statement.initializer?.let { evaluate(it) }
             )
             is Block -> executeBlock(statement.statements, Environment(environment))
+            is If, is While, is FunctionDeclaration, is Return ->
+                throw UnsupportedOperationException("Lab 5 statement execution is implemented by Member 2.")
         }
     }
 
