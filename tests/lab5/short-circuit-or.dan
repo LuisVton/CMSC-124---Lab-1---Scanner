@@ -1,0 +1,8 @@
+// The right operand of `or` must not run when the left is truthy. The
+// operand would fail at runtime if it ran, so this file passes only if the
+// interpreter skips it.
+print true or (1 / 0); // expect: true
+
+// `or` returns one of its operands rather than coercing to a boolean.
+print nil or "default"; // expect: default
+print "first" or "second"; // expect: first

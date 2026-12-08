@@ -1,0 +1,11 @@
+// type() names the runtime type of a value.
+print type(123);     // expect: number
+print type("hello"); // expect: string
+print type(true);    // expect: boolean
+print type(false);   // expect: boolean
+print type(nil);     // expect: nil
+
+// Functions are values too, user-defined and native alike.
+fun f() {}
+print type(f);     // expect: function
+print type(clock); // expect: function

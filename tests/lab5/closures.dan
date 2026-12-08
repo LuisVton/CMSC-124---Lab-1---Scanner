@@ -1,0 +1,30 @@
+// Two closures from the same factory keep independent state: each call to
+// makeCounter creates a fresh captured environment.
+fun makeCounter() {
+    var count = 0;
+    fun increment() {
+        count = count + 1;
+        return count;
+    }
+    return increment;
+}
+
+var first = makeCounter();
+var second = makeCounter();
+
+print first();  // expect: 1.0
+print first();  // expect: 2.0
+print second(); // expect: 1.0
+print first();  // expect: 3.0
+
+// The captured binding stays usable after the defining call has returned,
+// including immutable parameter captures.
+fun makeGreeter(prefix) {
+    fun greet(name) {
+        print prefix + " " + name;
+    }
+    return greet;
+}
+var hi = makeGreeter("Hi");
+hi("Dan"); // expect: Hi Dan
+hi("Ren"); // expect: Hi Ren

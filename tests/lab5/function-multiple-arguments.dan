@@ -1,0 +1,17 @@
+// Several parameters, bound positionally.
+fun add(a, b) {
+    return a + b;
+}
+print add(1, 2); // expect: 3.0
+
+// Arguments evaluate left to right, before the body runs.
+fun tag(x) {
+    print "arg " + x; // expect: arg first
+                      // expect: arg second
+    return x;
+}
+print add(tag("first"), tag("second")); // expect: firstsecond
+
+// The same function works for strings and for expressions as arguments.
+print add("foo", "bar"); // expect: foobar
+print add(1 + 1, 2 * 2); // expect: 6.0

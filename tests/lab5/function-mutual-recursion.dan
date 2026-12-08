@@ -1,0 +1,22 @@
+// Mutual recursion: isEven and isOdd call each other. Both bindings live in
+// the shared global environment, and each call resolves its callee at call
+// time, so the definition order does not matter as long as both are
+// declared before either runs.
+fun isEven(n) {
+    if (n == 0) {
+        return true;
+    }
+    return isOdd(n - 1);
+}
+
+fun isOdd(n) {
+    if (n == 0) {
+        return false;
+    }
+    return isEven(n - 1);
+}
+
+print isEven(10); // expect: true
+print isOdd(10);  // expect: false
+print isEven(7);  // expect: false
+print isOdd(7);   // expect: true

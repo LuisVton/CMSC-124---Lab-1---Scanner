@@ -1,0 +1,19 @@
+// A function with no parameters.
+fun answer() {
+    return 42;
+}
+print answer(); // expect: 42.0
+
+// A function that reaches the end of its body returns nil.
+fun silent() {
+    var x = 1;
+}
+print silent(); // expect: nil
+
+// Zero arguments bound to zero parameters is still a fresh call each time.
+fun touch() {
+    print "called"; // expect: called
+                    // expect: called
+}
+touch();
+touch();

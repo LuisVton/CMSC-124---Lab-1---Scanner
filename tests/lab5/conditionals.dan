@@ -1,0 +1,40 @@
+// Conditionals select exactly one branch: the condition is evaluated, and
+// only the chosen branch runs.
+if (true) {
+    print "then"; // expect: then
+} else {
+    print "else";
+}
+
+if (false) {
+    print "then";
+} else {
+    print "else"; // expect: else
+}
+
+// Only false and nil are falsey, so 0 still takes the then branch.
+if (0) {
+    print "zero is truthy"; // expect: zero is truthy
+}
+
+// An if without else simply does nothing when the condition is falsey.
+if (false) {
+    print "never";
+}
+
+// Nested conditionals, including the else-if chain.
+var score = 85;
+if (score >= 90) {
+    print "A";
+} else if (score >= 80) {
+    print "B"; // expect: B
+} else {
+    print "C";
+}
+
+// The dangling else binds to the nearest unmatched if.
+if (true)
+    if (false)
+        print "inner then";
+    else
+        print "inner else"; // expect: inner else

@@ -1,0 +1,9 @@
+// clock() returns the current time in seconds. The value itself changes
+// every run, so the test asserts something stable about it: two readings
+// never move backwards.
+var before = clock();
+var after = clock();
+print after >= before; // expect: true
+
+// A reading is a number.
+print type(before); // expect: number

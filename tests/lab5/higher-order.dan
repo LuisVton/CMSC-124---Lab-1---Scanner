@@ -1,0 +1,27 @@
+// A function passed as an argument.
+fun apply(f, x) {
+    return f(x);
+}
+fun addTen(x) {
+    return x + 10;
+}
+print apply(addTen, 5); // expect: 15.0
+
+// A native function passed as an argument.
+print apply(type, 42); // expect: number
+
+// A function returned by another function.
+fun makeAdder(base) {
+    fun add(x) {
+        return base + x;
+    }
+    return add;
+}
+var addTwo = makeAdder(2);
+print addTwo(3); // expect: 5.0
+
+// The result of a call can be called again immediately.
+fun getAdder() {
+    return makeAdder(10);
+}
+print getAdder()(1); // expect: 11.0

@@ -1,0 +1,30 @@
+// Lexical scope: greet resolves `greeting` where it was written, not where
+// it was called from, so rude's local binding is invisible to it. This file
+// would print "Go away" under dynamic scope.
+var greeting = "Hello";
+
+fun greet() {
+    print greeting;
+}
+
+fun rude() {
+    var greeting = "Go away";
+    greet();
+}
+
+rude(); // expect: Hello
+
+// Shadowing at the declaration site is visible; shadowing at the call site
+// is not.
+fun outer() {
+    var name = "outer";
+    fun show() {
+        print name; // expect: outer
+    }
+    fun caller() {
+        var name = "caller";
+        show();
+    }
+    caller();
+}
+outer();

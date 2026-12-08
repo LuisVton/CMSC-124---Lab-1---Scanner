@@ -1,0 +1,26 @@
+// A loop runs its body while the condition stays truthy.
+var i = 0;
+while (i < 3) {
+    print i; // expect: 0.0
+             // expect: 1.0
+             // expect: 2.0
+    i = i + 1;
+}
+
+// A falsey condition means zero iterations.
+while (false) {
+    print "never";
+}
+
+// Nested control flow: an if inside a while.
+var total = 0;
+var n = 1;
+while (n <= 5) {
+    if (n == 4) {
+        total = total + n * 2;
+    } else {
+        total = total + n;
+    }
+    n = n + 1;
+}
+print total; // expect: 19.0

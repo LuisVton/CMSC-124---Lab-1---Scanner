@@ -1,0 +1,9 @@
+// floor() rounds down to the nearest whole number. It exists so Dan code
+// can test parity and extract integer parts from its Double-only numbers.
+print floor(2.9);  // expect: 2.0
+print floor(2);    // expect: 2.0
+print floor(0.1);  // expect: 0.0
+print floor(-2.1); // expect: -3.0
+
+// Two readings of clock() round to whole seconds that never move backwards.
+print floor(clock()) >= floor(clock()); // expect: true

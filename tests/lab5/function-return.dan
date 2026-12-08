@@ -1,0 +1,29 @@
+// A return inside a nested block unwinds the whole way to the call, through
+// the enclosing while and if along the path.
+fun find(target) {
+    while (true) {
+        if (target <= 0) {
+            return "done";
+        }
+        target = target - 1;
+        if (target == 2) {
+            return target;
+        }
+    }
+    return "never";
+}
+print find(0); // expect: done
+print find(5); // expect: 2.0
+print find(1); // expect: done
+
+// The return value expression is evaluated before unwinding.
+fun double(x) {
+    return x * 2;
+}
+print double(21); // expect: 42.0
+
+// Bare return produces nil.
+fun nothing() {
+    return;
+}
+print nothing(); // expect: nil

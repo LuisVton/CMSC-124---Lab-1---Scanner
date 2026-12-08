@@ -1,0 +1,8 @@
+// The right operand of `and` must not run when the left is falsey. The
+// operand would fail at runtime if it ran, so this file passes only if the
+// interpreter skips it.
+print false and (1 / 0); // expect: false
+
+// `and` returns one of its operands rather than coercing to a boolean.
+print nil and "right"; // expect: nil
+print "left" and "right"; // expect: right

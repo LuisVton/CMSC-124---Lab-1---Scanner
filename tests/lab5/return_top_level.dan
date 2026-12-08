@@ -1,0 +1,4 @@
+// Dan detects return outside a function at run time, so it is a runtime
+// error (exit 70), not a syntax error.
+return 1;
+// expect runtime error: Cannot return from top-level code.

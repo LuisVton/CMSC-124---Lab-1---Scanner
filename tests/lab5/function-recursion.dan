@@ -1,0 +1,21 @@
+// A function can call itself: the binding is looked up at call time, so the
+// recursive call resolves the same name the caller was invoked through.
+fun fib(n) {
+    if (n <= 1) {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+print fib(0);  // expect: 0.0
+print fib(1);  // expect: 1.0
+print fib(10); // expect: 55.0
+
+// Recursion interacting with a conditional: sum 1..n.
+fun sum(n) {
+    if (n == 0) {
+        return 0;
+    }
+    return n + sum(n - 1);
+}
+print sum(0); // expect: 0.0
+print sum(4); // expect: 10.0

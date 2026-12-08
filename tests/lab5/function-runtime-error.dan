@@ -1,0 +1,13 @@
+// Output printed before a failure is kept; a runtime error inside a
+// function unwinds the call and stops the file with exit 70, and the
+// diagnostic carries the line of the failing operation.
+print "start"; // expect: start
+
+fun fail() {
+    print "before"; // expect: before
+    return 1 / 0;
+}
+
+fail();
+// expect runtime error: Division by zero.
+print "after";
