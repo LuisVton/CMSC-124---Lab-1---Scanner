@@ -1,34 +1,14 @@
 /**
- * Recursive descent parser: one function per grammar rule, in the same order
- * as the CFG in README.md.
- *
- * The parser carries two pieces of state, the token list and an index into
- * it. Everything else — nesting depth, partially built nodes — lives on the
- * call stack.
- *
- * A file is a sequence of expressions. Dan has no statement terminator yet,
- * so an expression starts at the first token on a line, and any token left
- * on that line after the expression ends is an error. Expressions may still
- * span lines when the syntax demands it (a parenthesized group or a
- * multiline string), because the newline is not itself a token.
- *
- * On a syntax error the parser reports and synchronizes: it discards tokens
- * until the next line, then resumes, so one bad expression does not hide the
- * rest of the file. Diagnostics go to stderr; the CLI decides what reaches
- * stdout and which exit code to use.
+ * Recursive-descent parser for Dan's expression and imperative grammar.
+ * Lab 5 adds if/else, while, named functions, calls, and return while keeping
+ * the Lab 2 parse() entry point and Lab 4 parseProgram() contract intact.
  */
 class Parser(private val tokens: List<Token>) {
     private var current = 0
-
-    /** True if at least one syntax error was found. */
     var hadError: Boolean = false
         private set
 
-    /**
-     * Parses a complete Lab 4 program. Unlike the legacy parse() entry point,
-     * this method uses semicolons and braces as grammar boundaries rather
-     * than treating physical lines as expression separators.
-     */
+    /** Parses a complete program as declarations until EOF. */
     fun parseProgram(): List<Stmt> {
         val statements = mutableListOf<Stmt>()
         while (!isAtEnd()) {
@@ -38,16 +18,36 @@ class Parser(private val tokens: List<Token>) {
             } catch (_: ParseError) {
                 synchronizeStatement()
             }
-            // A malformed recovery rule must never leave the parser spinning.
             if (current == before && !isAtEnd()) advance()
         }
         return statements
     }
 
     private fun declaration(): Stmt = try {
-        if (match(TokenType.VAR)) varDeclaration() else statement()
+        when {
+            match(TokenType.FUN) -> functionDeclaration()
+            match(TokenType.VAR) -> varDeclaration()
+            else -> statement()
+        }
     } catch (error: ParseError) {
         throw error
+    }
+
+    private fun functionDeclaration(): Stmt {
+        val name = consume(TokenType.IDENTIFIER, "Expect function name.")
+        consume(TokenType.LEFT_PAREN, "Expect '(' after function name.")
+        val parameters = mutableListOf<Token>()
+        if (!check(TokenType.RIGHT_PAREN)) {
+            do {
+                if (parameters.size >= 255) {
+                    throw error(peek(), "Can't have more than 255 parameters.")
+                }
+                parameters.add(consume(TokenType.IDENTIFIER, "Expect parameter name."))
+            } while (match(TokenType.COMMA))
+        }
+        consume(TokenType.RIGHT_PAREN, "Expect ')' after parameters.")
+        consume(TokenType.LEFT_BRACE, "Expect '{' before function body.")
+        return FunctionDeclaration(name, parameters, blockContents())
     }
 
     private fun varDeclaration(): Stmt {
@@ -59,8 +59,35 @@ class Parser(private val tokens: List<Token>) {
 
     private fun statement(): Stmt = when {
         match(TokenType.PRINT) -> printStatement()
-        match(TokenType.LEFT_BRACE) -> blockStatement()
+        match(TokenType.IF) -> ifStatement()
+        match(TokenType.WHILE) -> whileStatement()
+        match(TokenType.RETURN) -> returnStatement()
+        match(TokenType.LEFT_BRACE) -> Block(blockContents())
         else -> expressionStatement()
+    }
+
+    private fun ifStatement(): Stmt {
+        consume(TokenType.LEFT_PAREN, "Expect '(' after 'if'.")
+        val condition = expression()
+        consume(TokenType.RIGHT_PAREN, "Expect ')' after if condition.")
+        val thenBranch = statement()
+        // Recursive descent naturally binds else to the nearest unmatched if.
+        val elseBranch = if (match(TokenType.ELSE)) statement() else null
+        return If(condition, thenBranch, elseBranch)
+    }
+
+    private fun whileStatement(): Stmt {
+        consume(TokenType.LEFT_PAREN, "Expect '(' after 'while'.")
+        val condition = expression()
+        consume(TokenType.RIGHT_PAREN, "Expect ')' after while condition.")
+        return While(condition, statement())
+    }
+
+    private fun returnStatement(): Stmt {
+        val keyword = previous()
+        val value = if (!check(TokenType.SEMICOLON)) expression() else null
+        consume(TokenType.SEMICOLON, "Expect ';' after return value.")
+        return Return(keyword, value)
     }
 
     private fun printStatement(): Stmt {
@@ -75,7 +102,8 @@ class Parser(private val tokens: List<Token>) {
         return Expression(value)
     }
 
-    private fun blockStatement(): Stmt {
+    /** Parses declarations until the matching right brace (not consumed here). */
+    private fun blockContents(): List<Stmt> {
         val statements = mutableListOf<Stmt>()
         while (!check(TokenType.RIGHT_BRACE) && !isAtEnd()) {
             val before = current
@@ -87,44 +115,28 @@ class Parser(private val tokens: List<Token>) {
             if (current == before && !isAtEnd()) advance()
         }
         consume(TokenType.RIGHT_BRACE, "Expect '}' after block.")
-        return Block(statements)
+        return statements
     }
 
-    /**
-     * Synchronizes at statement boundaries. It consumes a semicolon, but
-     * leaves a closing brace or a new declaration/statement starter for the
-     * enclosing parser. This permits multiple diagnostics in one source file.
-     */
     private fun synchronizeStatement() {
         if (isAtEnd()) return
         if (previousOrNull()?.type == TokenType.SEMICOLON) return
         while (!isAtEnd()) {
             if (peek().type == TokenType.RIGHT_BRACE) return
-            if (peek().type == TokenType.VAR || peek().type == TokenType.PRINT ||
-                peek().type == TokenType.LEFT_BRACE) return
+            if (peek().type in setOf(TokenType.FUN, TokenType.VAR, TokenType.PRINT,
+                    TokenType.IF, TokenType.WHILE, TokenType.RETURN, TokenType.LEFT_BRACE)) return
             if (advance().type == TokenType.SEMICOLON) return
         }
     }
 
     private fun previousOrNull(): Token? = if (current > 0) tokens[current - 1] else null
 
-    /** Parses every expression in the file, in source order. */
+    /** Legacy Lab 2/3 parser entry point: one expression per physical line. */
     fun parse(): List<Expr> {
         val expressions = mutableListOf<Expr>()
         while (!isAtEnd()) {
-            val expression = try {
-                expression()
-            } catch (e: ParseError) {
-                synchronize()
-                null
-            }
-
-            if (expression != null) {
-                expressions.add(expression)
-            }
-
-            // One expression per line: anything still on this line after the
-            // expression ends cannot belong to it.
+            val expr = try { expression() } catch (_: ParseError) { synchronize(); null }
+            if (expr != null) expressions.add(expr)
             if (!isAtEnd() && peek().line == previous().line) {
                 reportError(peek().line, "Expect end of line after expression.", peek())
                 synchronize()
@@ -133,13 +145,8 @@ class Parser(private val tokens: List<Token>) {
         return expressions
     }
 
-    // The grammar rules, loosest binding first. Each binary level loops to
-    // fold left-associatively; the loop form of `( op operand )*` is what
-    // makes the tree grow down the left side.
-
     private fun expression(): Expr = assignment()
 
-    /** Assignment is right-associative and only identifiers are valid targets. */
     private fun assignment(): Expr {
         val expr = or()
         if (match(TokenType.EQUAL)) {
@@ -153,171 +160,103 @@ class Parser(private val tokens: List<Token>) {
 
     private fun or(): Expr {
         var expr = and()
-        while (matchBinary(TokenType.OR)) {
-            val operator = previous()
-            val right = and()
-            expr = Binary(expr, operator, right)
-        }
+        while (matchBinary(TokenType.OR)) expr = Binary(expr, previous(), and())
         return expr
     }
 
     private fun and(): Expr {
         var expr = equality()
-        while (matchBinary(TokenType.AND)) {
-            val operator = previous()
-            val right = equality()
-            expr = Binary(expr, operator, right)
-        }
+        while (matchBinary(TokenType.AND)) expr = Binary(expr, previous(), equality())
         return expr
     }
 
     private fun equality(): Expr {
         var expr = comparison()
-        while (matchBinary(TokenType.BANG_EQUAL, TokenType.EQUAL_EQUAL)) {
-            val operator = previous()
-            val right = comparison()
-            expr = Binary(expr, operator, right)
-        }
+        while (matchBinary(TokenType.BANG_EQUAL, TokenType.EQUAL_EQUAL)) expr = Binary(expr, previous(), comparison())
         return expr
     }
 
     private fun comparison(): Expr {
         var expr = term()
-        while (matchBinary(TokenType.GREATER, TokenType.GREATER_EQUAL, TokenType.LESS, TokenType.LESS_EQUAL)) {
-            val operator = previous()
-            val right = term()
-            expr = Binary(expr, operator, right)
-        }
+        while (matchBinary(TokenType.GREATER, TokenType.GREATER_EQUAL, TokenType.LESS, TokenType.LESS_EQUAL)) expr = Binary(expr, previous(), term())
         return expr
     }
 
     private fun term(): Expr {
         var expr = factor()
-        while (matchBinary(TokenType.MINUS, TokenType.PLUS)) {
-            val operator = previous()
-            val right = factor()
-            expr = Binary(expr, operator, right)
-        }
+        while (matchBinary(TokenType.MINUS, TokenType.PLUS)) expr = Binary(expr, previous(), factor())
         return expr
     }
 
     private fun factor(): Expr {
         var expr = unary()
-        while (matchBinary(TokenType.SLASH, TokenType.STAR)) {
-            val operator = previous()
-            val right = unary()
-            expr = Binary(expr, operator, right)
-        }
+        while (matchBinary(TokenType.SLASH, TokenType.STAR)) expr = Binary(expr, previous(), unary())
         return expr
     }
 
     private fun unary(): Expr {
-        if (match(TokenType.BANG, TokenType.MINUS)) {
-            val operator = previous()
-            val right = unary()
-            return Unary(operator, right)
+        if (match(TokenType.BANG, TokenType.MINUS)) return Unary(previous(), unary())
+        return call()
+    }
+
+    /** Postfix call loop: the callee may be any expression, and calls chain. */
+    private fun call(): Expr {
+        var expr = primary()
+        while (match(TokenType.LEFT_PAREN)) expr = finishCall(expr)
+        return expr
+    }
+
+    private fun finishCall(callee: Expr): Expr {
+        val arguments = mutableListOf<Expr>()
+        if (!check(TokenType.RIGHT_PAREN)) {
+            do {
+                if (arguments.size >= 255) throw error(peek(), "Can't have more than 255 arguments.")
+                arguments.add(expression())
+            } while (match(TokenType.COMMA))
         }
-        return primary()
+        val paren = consume(TokenType.RIGHT_PAREN, "Expect ')' after arguments.")
+        return Call(callee, paren, arguments)
     }
 
     private fun primary(): Expr {
-        if (match(TokenType.IDENTIFIER)) {
-            return Variable(previous())
-        }
-
-        if (match(TokenType.NUMBER, TokenType.STRING)) {
-            return Literal(previous().literal)
-        }
-
-        // The scanner leaves boolean and nil keywords without a literal
-        // value, so the parser supplies them.
-        if (match(TokenType.TRUE)) {
-            return Literal(true)
-        }
-        if (match(TokenType.FALSE)) {
-            return Literal(false)
-        }
-        if (match(TokenType.NIL)) {
-            return Literal(null)
-        }
-
+        if (match(TokenType.IDENTIFIER)) return Variable(previous())
+        if (match(TokenType.NUMBER, TokenType.STRING)) return Literal(previous().literal)
+        if (match(TokenType.TRUE)) return Literal(true)
+        if (match(TokenType.FALSE)) return Literal(false)
+        if (match(TokenType.NIL)) return Literal(null)
         if (match(TokenType.LEFT_PAREN)) {
             val expr = expression()
             consume(TokenType.RIGHT_PAREN, "Expect ')' after expression.")
             return Grouping(expr)
         }
-
         throw error(peek(), "Expect expression.")
     }
 
-    // Token-level helpers. Nearly every line of the grammar rules above is a
-    // call to one of these.
-
-    /** Current token, not consumed. */
     private fun peek(): Token = tokens[current]
-
-    /** Most recently consumed token. */
     private fun previous(): Token = tokens[current - 1]
-
     private fun isAtEnd(): Boolean = peek().type == TokenType.EOF
-
-    /** Consumes and returns the current token. */
-    private fun advance(): Token {
-        if (!isAtEnd()) {
-            current++
-        }
-        return previous()
-    }
-
-    private fun check(type: TokenType): Boolean =
-        !isAtEnd() && peek().type == type
-
-    /** Consumes the current token only if it is one of the given types. */
+    private fun advance(): Token { if (!isAtEnd()) current++; return previous() }
+    private fun check(type: TokenType): Boolean = !isAtEnd() && peek().type == type
     private fun match(vararg types: TokenType): Boolean {
-        for (type in types) {
-            if (check(type)) {
-                advance()
-                return true
-            }
-        }
+        for (type in types) if (check(type)) { advance(); return true }
         return false
     }
-
-    /**
-     * Like match(), but for binary operators: only when the operator starts
-     * on the same line as the left operand. That is what makes one physical
-     * line one expression, even when the next line begins with a token that
-     * would otherwise continue the chain (such as unary minus).
-     */
     private fun matchBinary(vararg types: TokenType): Boolean =
         peek().line == previous().line && match(*types)
-
-    /** Demands a token of the given type, or reports an error. */
-    private fun consume(type: TokenType, message: String): Token {
-        if (check(type)) {
-            return advance()
-        }
-        throw error(peek(), message)
-    }
-
-    /** Discards tokens until the next line, so parsing can resume there. */
+    private fun consume(type: TokenType, message: String): Token =
+        if (check(type)) advance() else throw error(peek(), message)
     private fun synchronize() {
         val line = peek().line
-        while (!isAtEnd() && peek().line == line) {
-            advance()
-        }
+        while (!isAtEnd() && peek().line == line) advance()
     }
-
     private fun error(token: Token, message: String): ParseError {
         reportError(token.line, message, token)
         return ParseError()
     }
-
     private fun reportError(line: Int, message: String, token: Token) {
         hadError = true
         val where = if (token.type == TokenType.EOF) " at end" else " at '${token.lexeme}'"
         System.err.println("[line $line] Error$where: $message")
     }
-
     private class ParseError : RuntimeException()
 }
