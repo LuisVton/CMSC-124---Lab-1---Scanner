@@ -5,11 +5,16 @@
  */
 class Parser(private val tokens: List<Token>) {
     private var current = 0
+    // In program mode newlines are whitespace; in the frozen Lab 2/3
+    // expression mode they separate expressions, so a call's opening paren
+    // must share its callee's line.
+    private var programMode = false
     var hadError: Boolean = false
         private set
 
     /** Parses a complete program as declarations until EOF. */
     fun parseProgram(): List<Stmt> {
+        programMode = true
         val statements = mutableListOf<Stmt>()
         while (!isAtEnd()) {
             val before = current
@@ -133,6 +138,7 @@ class Parser(private val tokens: List<Token>) {
 
     /** Legacy Lab 2/3 parser entry point: one expression per physical line. */
     fun parse(): List<Expr> {
+        programMode = false
         val expressions = mutableListOf<Expr>()
         while (!isAtEnd()) {
             val expr = try { expression() } catch (_: ParseError) { synchronize(); null }
@@ -202,7 +208,9 @@ class Parser(private val tokens: List<Token>) {
     /** Postfix call loop: the callee may be any expression, and calls chain. */
     private fun call(): Expr {
         var expr = primary()
-        while (match(TokenType.LEFT_PAREN)) expr = finishCall(expr)
+        while ((programMode || peek().line == previous().line) &&
+            match(TokenType.LEFT_PAREN)
+        ) expr = finishCall(expr)
         return expr
     }
 
