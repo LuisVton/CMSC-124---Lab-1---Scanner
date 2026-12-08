@@ -34,6 +34,7 @@ class AstPrinter {
             )
             is Variable -> expression.name.lexeme
             is Assign -> parenthesize("= ${expression.name.lexeme}", expression.value)
+            is Call -> parenthesize("call", expression.callee, *expression.arguments.toTypedArray())
         }
     }
 
