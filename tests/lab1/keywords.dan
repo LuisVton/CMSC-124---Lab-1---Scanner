@@ -5,3 +5,5 @@ iffy = 7
 if true and false or nil
 while
 else
+fun
+return
