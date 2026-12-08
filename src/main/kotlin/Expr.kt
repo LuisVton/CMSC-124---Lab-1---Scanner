@@ -53,3 +53,12 @@ data class Variable(val name: Token) : Expr
 
 /** Assigns a value to an existing identifier and evaluates to that value. */
 data class Assign(val name: Token, val value: Expr) : Expr
+
+
+/** A function invocation. The callee is any expression, enabling f()(),
+ * (condition ? f : g)(), and calls of returned or stored functions. */
+data class Call(
+    val callee: Expr,
+    val paren: Token,
+    val arguments: List<Expr>
+) : Expr
