@@ -1,0 +1,4 @@
+// Parser coverage: zero-argument declaration and invocation.
+fun answer() { return 42; }
+print answer();
+// expect: 42.0

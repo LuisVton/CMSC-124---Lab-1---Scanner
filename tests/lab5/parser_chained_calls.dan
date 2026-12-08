@@ -1,0 +1,5 @@
+// Parser coverage: call is postfix on any preceding expression.
+fun identity(x) { return x; }
+fun addOne(x) { return x + 1; }
+print identity(addOne)(4);
+// expect: 5.0

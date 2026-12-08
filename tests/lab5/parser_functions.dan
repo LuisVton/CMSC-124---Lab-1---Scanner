@@ -1,0 +1,4 @@
+// Parser coverage: named declarations, parameters, calls, and returns.
+fun add(a, b) { return a + b; }
+print add(2, 3);
+// expect: 5.0

@@ -57,6 +57,8 @@ hits a runtime error.
 | `while` | Begins a loop. |
 | `true` | The boolean true literal. |
 | `false` | The boolean false literal. |
+| `fun` | Declares a named function. |
+| `return` | Returns a value from the current function. |
 | `nil` | The absence of a value. |
 | `and` | Logical conjunction. |
 | `or` | Logical disjunction. |
@@ -545,3 +547,38 @@ Token(type=EOF, lexeme=, literal=null, line=5)
 | Lab 2 | Expression grammar frozen — `or`/`and`/equality/comparison/term/factor/unary/primary, left-associative binary operators, right-associative unary — with one expression per line; prefix parenthesized parse output with `(group ...)`, `2.0`-style numbers, and raw string values; syntax errors exit 65. |
 | Lab 3 | Evaluator frozen — `Any?` values (Double/String/Boolean/nil), `5.0`-style numbers, raw strings, `nil` printing; truthiness: only `false` and `nil` are falsey; left-to-right operands with short-circuiting `and`/`or` returning operands; equality false across types; division by zero and wrong-typed operands are runtime errors (`[line N] Runtime error: …`, exit 70); `--eval` flag and an evaluating REPL; inline test mode. |
 | Lab 4 | Statements and state: `var` declarations with optional initializers, `print` statements, expression statements, and `{ }` blocks; semicolons terminate declarations and statements; lexical scope through a chain of environments — inner bindings shadow outer ones, lookup and assignment walk outward, and a name that exists nowhere is a runtime error (`Undefined variable 'x'.`, exit 70); `=` assignment is a right-associative expression that updates an existing binding and never declares one; uninitialized declarations bind `nil`; redeclaring a name in the same scope rebinds it; plain `./run <file>` executes programs (only `print` produces output, first runtime error stops the run), and the REPL keeps state across lines and prints bare expression values; storage is stack-dynamic per block, static at the top level. |
+
+
+## Lab 5 grammar additions (Member 1 parser work)
+
+Lab 5 extends the Lab 4 statement grammar with named functions, conditional
+statements, loops, returns, and postfix calls. The scanner reserves `fun` and
+`return`; the existing `if`, `else`, `while`, `and`, and `or` tokens are reused.
+
+```text
+program       → declaration* EOF ;
+declaration   → funDecl | varDecl | statement ;
+funDecl       → "fun" IDENTIFIER "(" parameters? ")" "{" declaration* "}" ;
+parameters    → IDENTIFIER ( "," IDENTIFIER )* ;
+statement     → printStmt | ifStmt | whileStmt | returnStmt | block | exprStmt ;
+ifStmt        → "if" "(" expression ")" statement ( "else" statement )? ;
+whileStmt     → "while" "(" expression ")" statement ;
+returnStmt    → "return" expression? ";" ;
+block         → "{" declaration* "}" ;
+expression    → assignment ;
+assignment    → IDENTIFIER "=" assignment | or ;
+call          → primary ( "(" arguments? ")" )* ;
+arguments     → expression ( "," expression )* ;
+```
+
+The existing precedence levels (`or`, `and`, equality, comparison, term,
+factor, unary, primary) remain. The parser's call rule is implemented as a
+postfix loop after parsing a primary, so a call may target any expression and
+multiple calls may chain (for example, `factory()(argument)`). Function
+parameter and call argument lists are limited to 255 entries.
+
+The recursive-descent conditional parser binds `else` to the nearest
+unmatched `if`: the then-branch is parsed recursively before the parser checks
+for an optional `else`. Runtime behavior for these AST nodes, function
+execution, closures, and native functions is supplied by Member 2's runtime
+implementation. See `LAB5_MEMBER1_HANDOFF.md` for the integration boundary.

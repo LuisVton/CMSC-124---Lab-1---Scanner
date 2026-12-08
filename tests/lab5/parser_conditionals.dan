@@ -1,0 +1,4 @@
+// Parser coverage: if/else and nearest-unmatched-if association.
+var x = 2;
+if (x > 1) print "large"; else print "small";
+// expect: large
